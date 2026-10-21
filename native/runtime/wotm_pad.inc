@@ -21,6 +21,10 @@ static std::atomic<int> g_portBase{0};
 static uint32_t devicesOf(int port)
 {
     const bool kbSeparate = wotm::settings::on(wotm::settings::KbSeparate);   // opcao ao vivo (wotm_settings.hpp)
+    // WOTM_NOINPUT=1: nenhum dispositivo do host chega ao jogo (testes de determinismo; o roteiro PS2X_PAD continua valendo)
+    static const bool noInput = [] { const char *e = std::getenv("WOTM_NOINPUT"); return e && e[0] == '1'; }();
+    if (noInput)
+        return 0u;
     int pads[PS2_PAD_MAX_GAMEPADS];
     int n = 0;
     for (int i = 0; i < PS2_PAD_MAX_GAMEPADS; ++i)
