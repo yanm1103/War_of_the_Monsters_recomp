@@ -73,6 +73,7 @@ void wotmHudAnchorEnd();
 void wotmBarView(int view);   // wotm_live.inc: vista dos retangulos de barra que vem a seguir
 void wotmBarHud(bool on);   // wotm_live.inc: os retangulos que vem a seguir sao do HUD nativo de um jogador (por cima das barras)
 void wotmPlayerHud(uint8_t *rdram, uint32_t m, int view, float ox, float oy, float sx, float sy, bool mirror);   // HUD nativo de um jogador
+void wotmSoundFrame(unsigned fields);   // wotm_snd.inc: o som anda um quadro do jogo (modo deterministico)
 float wotmHealthIconShift(const uint8_t *rdram, float rx);   // wotm_live.inc: x da barra com o limite da vista widescreen
 void wotmDamagePopup(const uint8_t *rdram, const float p[3], float amount, int kind);   // wotm_live.inc: numero de dano (0 golpe, 1 arremesso, 2 especial)
 void wotmPadSelInstall(PS2Runtime &runtime);   // wotm_padsel.inc: escolha de lados do 2 jogadores no telao do menu
