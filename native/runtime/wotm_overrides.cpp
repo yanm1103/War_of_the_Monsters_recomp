@@ -311,6 +311,7 @@ namespace
     // tres ou quatro primeiros, com a tela em quadrantes (wotm_split4.inc).
     int g_matchPlayers = 1;
     int g_matchMode = 0, g_matchContinues = 2;   // WOTM_MODE=<modo>[:<continues>] (6 eliminacao, 7 dodgeball, 8 big shot, 9 crush)
+    int g_matchKillTarget = 0;                   // WOTM_KILLTARGET=<n>: vitorias para acabar a partida (0: sem fim)
     unsigned g_matchCount = 0;
     // WOTM_AIVSAI: "1" = todos os jogadores sob a IA; lista "2,3,4" = so esses (bots nos slots dos jogadores, o resto humano).
     // Os bots da escolha de controles (wotm_menucpus::g_botMask, wotm_padsel.inc) entram na mesma mascara enquanto valem.
@@ -377,7 +378,7 @@ namespace
             else
                 WRITE32(kShell + 0x2BE0 + 4 * costumeSlot, costume);
         }
-        WRITE32(kShell + 0x2A44, 0);                                      // m_killTarget
+        WRITE32(kShell + 0x2A44, static_cast<uint32_t>(g_matchKillTarget));   // m_killTarget
         WRITE32(kShell + 0x2BB0, static_cast<uint32_t>(g_matchLevel));   // m_levelNum
         WRITE32(kShell + 0x2BB4, static_cast<uint32_t>(g_matchPlayers));  // m_numPlayers
         WRITE32(kShell + 0x2BB8, static_cast<uint32_t>(g_matchAIs));     // m_numAIs
@@ -1280,6 +1281,11 @@ namespace
                 wotm_training::g_dialogMs = wotm_training::nowMs();
             if (ra == kDialogLoopSyncVRa && GPR_U32(ctx, 17) == 0u)
                 wotmCaptureFrame(rdram);
+            // cada volta do laco do dialogo e um quadro do passo fixo: le o controle (inputUpdate) e espera o vsync sem passar pelo
+            // timerWaitForMinUpdateRate. Sem isso o indice do quadro parava e, em rede, todos os PCs liam para sempre a entrada do
+            // quadro em que o dialogo abriu (o menu nao andava). Aqui o indice anda, a entrada local e trocada e o estado entra no hash
+            if (ra == kDialogLoopSyncVRa && wotm_sync::g_fixedStep)
+                wotm_sync::frame(rdram, kFieldCounter, kFieldCounterAtStart, kFieldsForAverage);
             else if (ra == kFadeStepSyncVRa[0] || ra == kFadeStepSyncVRa[1])
             {
                 wotmCaptureFadeStep(rdram);
@@ -3209,6 +3215,8 @@ void wotmInstallOverrides(PS2Runtime &runtime, const std::string &elfPath)
             if (const char *k = std::strchr(md, ':'))
                 g_matchContinues = std::clamp(std::atoi(k + 1), 0, 9);
         }
+        if (const char *kt = std::getenv("WOTM_KILLTARGET"))
+            g_matchKillTarget = std::clamp(std::atoi(kt), 0, 99);
         // Tipos sem arquivos em MON/ (0 "null", 6 spider, 12 ogre, 16 e 17): a carga le arquivos que nao existem, sem erro, e o
         // texmResRelocate percorre lixo (com 3 jogadores e o 0 nao sai mais do laco).
         for (int i = 0; p && *p == '\0' && i < n - 1; ++i)
