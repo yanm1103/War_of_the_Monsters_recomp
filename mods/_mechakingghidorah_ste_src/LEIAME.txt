@@ -34,3 +34,5 @@ O nome na tela (HUD, 11 letras) sai igual ao do King Ghidorah ("ghidorah"): a re
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
 Agarrar (170, 185) pelo LIFT2HAND e "burn": false no breathFx, como no King Ghidorah. Dash (264, 265) pelo RUN do STE: o do Raptros cruza as asas.
 Olhos: submalha rigida nas duas cabecas laterais; eye_patch.py (uv e paint), como no King Ghidorah.
+Kick Launch (18) e Tail Uppercut (21): no STE terminam voando; a opcao "land" do ste_clips.py traz a pose e a raiz de volta ao parado
+depois do acerto (o Kick Launch sem o 2o chute do STE, que aqui nao acerta: o jogo testa uma janela por golpe).

@@ -35,6 +35,7 @@ NAT = {'settle': True, 'maxtravel': 40.0}   # golpe inteiro: sem a deriva da rai
 # 'face' (o clipe termina com a frente da pose parada: {'from': u} desvira de u ate o fim, 'dir': +1/-1 fecha a volta nesse
 # sentido, 'ease': 'out' desvira rapido no comeco, 'in': u desfaz ate u o giro com que o clipe do STE comeca), 'turn' (o giro
 # sai do clipe e vai para o rootTurn do jogo), 'knots' (a deformacao do tempo dada a mao; vence a que o 'strike' acharia),
+# 'land' ({'from': u, 'to': u}: o golpe do STE termina voando; entre os dois instantes a pose volta a do parado, com os pes no chao),
 # 'maxtravel' (o maior afastamento da raiz em relacao ao comeco, em unidades; o resto do avanco do STE sai).
 ID_MAP = {
     90: ('NORMAL_IDLE', True, None),
@@ -290,10 +291,11 @@ PROFILES = {
         15: ('TAIL_SNAP', False, None, dict(NAT, face={'from': 0.70})),          # Tail_Whip_1 e 2, 33-48% e 60-70%
         16: ('PUNCH_LEFT', False, None, dict(NAT, face={'from': 0.44})),         # Punch_left, 32-44%
         17: ('LUNGE_SMASH', False, None, dict(NAT, face={'from': 0.69})),        # Lunge Smash (Right A), 52-69%
-        18: ('KICK_LAUNCH', False, None, dict(NAT, face={'from': 0.31})),        # Kick Launch (Right X), 22-31% e 51-59%
+        18: ('KICK_LAUNCH', False, None, dict(NAT, face={'from': 0.31}, land={'from': 0.36, 'to': 0.85},
+                                           knots=[(0, 0), (0.40, 0.40), (1, 0.46)])),   # Kick Launch (Right X), 22-31%; o 2o chute (51-59%, voando) sai: o jogo acerta uma vez por golpe
         19: ('FULL_SPIN', False, None, dict(NAT, face={'from': 0.60})),          # Full Spin (Left A), 23-35% e 50-60%
         20: ('HIP_STRIKE', False, None, dict(NAT, face={'from': 0.59})),         # Hip Strike (Left X), 29-59%
-        21: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.51})),      # Tail Uppercut (Right B), 37-51%
+        21: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.51}, land={'from': 0.55, 'to': 0.92})),      # Tail Uppercut (Right B), 37-51%
         22: ('OVERHEAD_KICK', False, None, dict(NAT, face={'from': 0.60})),      # Overhead Kick (Up X), 50-60%
         23: ('DOUBLE_UPPERCUT', False, None, dict(NAT, face={'from': 0.50})),    # Double Uppercut (Down A), 25-56%, ataque em 40%
         24: ('TAIL_SWEEP', False, None, dict(NAT, face={'from': 0.63})),         # Tail Sweep (Down B), 32-63%
@@ -495,8 +497,34 @@ def _yaw(W, pel):
 FACE_REF = 0.0   # a frente do quadril na pose parada (NORMAL_IDLE): main() a mede; a opcao 'face' termina o golpe nela
 
 
-def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
+def land_pose(sk, lt, lq, idle, w, home):
+    """Mistura a pose local com a do parado (w = 1: parado). O x/y da raiz vai para home (o do comeco do clipe, mais a deriva)."""
+    root = sk['parent'].index(-1)
+    it, iq = idle
+    ot, oq = [], []
+    for i in range(len(lt)):
+        t = [lt[i][k] * (1 - w) + it[i][k] * w for k in range(3)]
+        if i == root:
+            t[0], t[1] = (lt[i][k] * (1 - w) + home[k] * w for k in (0, 1))
+        s = -1.0 if sum(x * y for x, y in zip(lq[i], iq[i])) < 0 else 1.0
+        q = [lq[i][k] * (1 - w) + s * iq[i][k] * w for k in range(4)]
+        n = math.sqrt(sum(c * c for c in q)) or 1.0
+        ot.append(tuple(t))
+        oq.append(tuple(c / n for c in q))
+    return ot, oq
+
+
+def make_clip(sk, an, wid, cycle, seconds=None, opts=None, idle=None):
     opts = opts or {}
+    land = opts.get('land')
+
+    def landed(lt, lq, uo):
+        if not land:
+            return lt, lq
+        r0 = world_pose(sk, *sample_local(sk, an, 0.0, cycle))[root][1]
+        home = (r0[0] + drift[0] * uin(uo), r0[1] + drift[1] * uin(uo))
+        x = min(1.0, max(0.0, (uo - land['from']) / (land.get('to', 1.0) - land['from'])))
+        return land_pose(sk, lt, lq, idle, x * x * (3 - 2 * x), home) if x > 0 else (lt, lq)
     frames = max(2, int(round((seconds or an['dur']) * FPS)))
     if not cycle:
         frames += 1
@@ -533,7 +561,7 @@ def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
         def _wrap(a):
             return a - 360.0 * round(a / 360.0)
         y_ini = _yaw(world_pose(sk, *sample_local(sk, an, uin(0.0), cycle)), pel) - FACE_REF
-        y_fim = _wrap(_yaw(world_pose(sk, *sample_local(sk, an, uin(1.0), cycle)), pel) - FACE_REF)
+        y_fim = _wrap(_yaw(world_pose(sk, *landed(*sample_local(sk, an, uin(1.0), cycle), 1.0)), pel) - FACE_REF)
         fdir = face.get('dir', 0)   # +1/-1: termina a volta nesse sentido (a cauda que roda inteira); 0: pelo lado mais curto
         e_fim = (-y_fim) % 360.0 if fdir > 0 else (-(y_fim % 360.0) if fdir < 0 else -y_fim)
         e_ini = -_wrap(y_ini) if face.get('in') else 0.0
@@ -562,7 +590,7 @@ def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
                 uo = 1.0 - abs(2.0 * uo - 1.0)
             lt, lq = segs_pose(sk, an, segs, uo, opts.get('fade', 0.0))
         else:
-            lt, lq = sample_local(sk, an, u, cycle)
+            lt, lq = landed(*sample_local(sk, an, u, cycle), uo)
         W = world_pose(sk, lt, lq)
         if face:
             W = _spin(W, root, math.radians(-face_turn(uo)))
@@ -646,11 +674,12 @@ def main(argv):
     byname = {a.get('name'): a for a in anims if a.get('name')}
     global FACE_REF
     pel = [i for i, n in enumerate(sk['name']) if n.endswith('Pelvis')][0]
-    FACE_REF = _yaw(world_pose(sk, *sample_local(sk, byname['NORMAL_IDLE'], 0.0, True)), pel)
+    idle = sample_local(sk, byname['NORMAL_IDLE'], 0.0, True)
+    FACE_REF = _yaw(world_pose(sk, *idle), pel)
     clips = []
     for wid in ids:
         nm, cycle, secs = table[wid][:3]
-        clips.append(make_clip(sk, byname[nm], wid, cycle, secs, table[wid][3] if len(table[wid]) > 3 else None))
+        clips.append(make_clip(sk, byname[nm], wid, cycle, secs, table[wid][3] if len(table[wid]) > 3 else None, idle))
         print('a%d <- %s (%d quadros, %s)' % (wid, nm, clips[-1]['frames'], 'ciclo' if cycle else 'uma vez'))
         st = table[wid][3].get('strike') if len(table[wid]) > 3 else None
         if st:
