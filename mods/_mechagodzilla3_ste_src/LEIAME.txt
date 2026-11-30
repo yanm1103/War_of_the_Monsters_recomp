@@ -40,6 +40,11 @@ STE corre ate o fim do raio, tamanhos "Normalized") estao em breathfx_absoluteze
 "hide": [8, 51, 148, 80, 81].
 Tiro ("shotFx"): ste_fx.py <iso> shot MechaGodzilla3.cmp finger_rocket <pasta>/fx --impact Missile_impact --launch mecha_finger_release
 (a explosao vem do fx.bdp); shotfx_rocket.json e o resultado com os tamanhos ajustados. "fireColor" #60B0FF.
+Crowd control: o do Robo-47. "crowd": "robo-47" no monster.json (o monster rig poe o modelo da onda no lugar do redemoinho do Togera,
+por isso aqui nao se usa o crowd_color.py), animacoes 163 a 165 do ROAR (PROFILES, com os 60 quadros do 164 dele; no ar ficam a 192 e
+a 193 do Togera) e crowd_robo47.py <disc> <LIZARD.CHR> <LIZARD_S.BNK> sounds/lizard_s_000__MGZ_ROAR_2.wav
+sounds/lizard_s_000__crowd_robo47.wav: os numeros (chave 0xFE1 do ROBOT.CHR; refazer depois do chr_moves.py) e o som 0 (o rugido com
+o som da onda do Robo-47).
 Golpes: as animacoes inteiras do STE nos ids 10-25 (PROFILES['MechaGodzilla3']) e um .CHR proprio feito de moves.json: modkit.py monster
 stats ... (uma vez), depois tools/chr_moves.py moves.json disc/RST/LIZARD.CHR --ngp <pasta de trabalho>/LIZARD0.NGP --out <pasta de
 trabalho>/LIZARD.CHR e modkit.py pack "Mechagodzilla 3". O mapa de botoes esta no comentario do moves.json.

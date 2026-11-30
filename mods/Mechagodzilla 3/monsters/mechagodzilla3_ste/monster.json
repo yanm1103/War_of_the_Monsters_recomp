@@ -11,6 +11,7 @@
   "portrait": "portrait.png",
   "logo": "logo.png",
   "fireColor": "#60B0FF",
+  "crowd": "robo-47",
   "breathFx": {
     "scale": 1.0,
     "hide": [

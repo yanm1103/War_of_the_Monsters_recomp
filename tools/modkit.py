@@ -1732,17 +1732,19 @@ def rig_import(disc, work, mods, mod, cid, glb, front=None, scale=None, height=N
 
 
 def special_parts(disc, work, rel, data):
-    """O especial emprestado ("special") que precisa de pecas do .NGP do dono (tools/ngpgraft.py): copia-as nos arquivos proprios
-    da pasta de trabalho `rel`. Sem "special" que precise, ou ja com as pecas, nao faz nada."""
+    """O especial ("special") ou o crowd control ("crowd") emprestado que precisa de pecas do .NGP do dono (tools/ngpgraft.py):
+    copia-as nos arquivos proprios da pasta de trabalho `rel`. Sem nenhum que precise, ou ja com as pecas, nao faz nada."""
     import ngpgraft
-    sp = base_name(str((data or {}).get("special", "")))
-    if sp not in ngpgraft.SPECIALS:
-        return False
+    done = False
     d = os.path.join(work, *rel.split("/"))
-    try:
-        done = ngpgraft.graft(d, sp, lambda r: disc_file(disc, r), log=print)
-    except ngpgraft.GraftError as e:
-        raise SystemExit("special %s: %s" % (sp, e))
+    for key, known, put in (("special", ngpgraft.SPECIALS, ngpgraft.graft), ("crowd", ngpgraft.CROWDS, ngpgraft.graft_crowd)):
+        who = base_name(str((data or {}).get(key, "")))
+        if who not in known:
+            continue
+        try:
+            done = put(d, who, lambda r: disc_file(disc, r), log=print) or done
+        except ngpgraft.GraftError as e:
+            raise SystemExit("%s %s: %s" % (key, who, e))
     if done:
         st = load_state(work)
         for n in os.listdir(d):

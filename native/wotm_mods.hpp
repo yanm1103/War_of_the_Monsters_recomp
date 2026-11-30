@@ -123,6 +123,17 @@ inline bool filesHaveIds(const std::filesystem::path &files, const std::vector<u
     }
     return false;
 }
+// Particula do crowd control de cada tipo que cria uma so, sem rotacao, na mesma posicao (StateCrowdControl::transitionInto): e o
+// que o "crowd" do monster.json troca; 0 = o tipo usa outra forma (duas particulas, matriz).
+inline uint32_t crowdPreset(int type) {
+    switch (type) {
+    case 2: return 134;    // RobotCrowdControl1
+    case 3: return 132;    // LizardCrowdControl1
+    case 9: return 136;
+    case 11: return 130;
+    default: return 0;
+    }
+}
 inline const char *specialNeeds(int type) {
     switch (type) {
     case 2: return "o missil e a cupula de choque (arma 4005 e SpecFxAnim 0x11FF do ROBOT)";
@@ -166,6 +177,7 @@ struct Custom {
     std::filesystem::path ambientBank;
     std::string kind;       // regras proprias do port ("kind": "mecha" = escudo e laser, wotm_custom.inc); vazio = as do tipo
     int special = 0;          // tipo cujo golpe especial o custom usa ("special": "congar"; wotm_custom.inc); 0 = o do tipo
+    int crowd = 0;            // tipo do crowd control emprestado ("crowd": "robo-47"): a particula dele (o modelo vem do ngpgraft); 0 = o do tipo
     bool specialRoar = false;   // "specialRoar": o especial comeca com o grito dele (o som do cinema de entrada; wotm_custom.inc)
     // "fallBlend": quadros em que a camada da subida do pulo (animacao 33) some depois do pico, para a queda (34) aparecer
     // inteira (0 = corte; -1 = como o jogo: peso pela velocidade vertical ate perto do chao; wotm_custom.inc)
@@ -1094,6 +1106,13 @@ private:
                         std::vector<float> &t = c.rootTurn[id];
                         for (const json::Value &x : kv.second.arr) t.push_back(float(x.asNum(0.0)));
                     }
+                if (const json::Value *cr = v.get("crowd"); cr && cr->type == json::Value::Str) {
+                    const MonsterInfo *b = customBase(lower(cr->s));
+                    if (b && b->type != c.type && crowdPreset(b->type) && crowdPreset(c.type))
+                        c.crowd = b->type;
+                    else
+                        std::fprintf(stderr, "[mods] monstro %s: \"crowd\" %s nao serve neste base; fica o do tipo\n", where.c_str(), cr->s.c_str());
+                }
                 if (const json::Value *sp = v.get("special"); sp && sp->type == json::Value::Str) {
                     const MonsterInfo *b = customBase(lower(sp->s));
                     const std::vector<uint32_t> parts = b ? specialParts(b->type) : std::vector<uint32_t>{};

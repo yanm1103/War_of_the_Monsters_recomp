@@ -657,6 +657,12 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   explosion), 7 the fire breath (a loop while the special lasts), 10 to 12 the three victories, 13 taunt, 14 and 15 the other two
   deaths, 0 crowd control, 17 entering counter block.
 - `kind`: the port's own rules for the monster (`wotm_custom.inc`). Only `"mecha"` for now (below); empty = the type's.
+- `crowd`: another monster's crowd control (`"crowd": "robo-47"`). The port swaps the particle the state creates (only between
+  types that create a single one: Robo-47, Togera and the types 9 and 11). The model of the wave is copied by the rig import (or
+  `python tools/ngpgraft.py <files dir> --crowd robo-47`, the only source it knows) over the base's own, under the id the game
+  looks it up by (type + 3). The numbers are the key 0xFE1 of the `.CHR` and the sound is a sound of the type's bank, both in the
+  custom's own files; the body animations are 163 to 165, and the state advances by their length (164 lasts 60 frames on
+  Robo-47). Log: `[custom] mechagodzilla3_ste: crowd control com o preset 134 (no lugar do 132)`.
 - `special`: another monster's special attack, by its in-game name like `base` (`"special": "congar"`); empty = the base type's. Every
   `Monster` carries the states of all the specials; `Monster::initDynamics` points the monster at its type's one (+0x7980) and the
   port, right after it, points it at the one asked for and runs its `init`, so the buttons, the CPU and the training mode use it. The

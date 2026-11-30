@@ -182,6 +182,11 @@ PROFILES = {
         # (35-80%, quase parada) enquanto o raio sai
         160: ('PLASMA_CANNON', False, 1.0, {'segs': [(0.0, 0.30, 1.0)]}),
         161: ('PLASMA_CANNON', True, 1.2, {'segs': [(0.35, 0.80, 1.0)], 'pingpong': True}),
+        # crowd control com os numeros do Robo-47 (monster.json "crowd"): o ROAR agacha, abre os bracos (a onda sai em 5% do 164) e recolhe;
+        # 60 quadros no 164, como o dele
+        163: ('ROAR', False, 0.5, {'segs': [(0.0, 0.17, 1.0)]}),
+        164: ('ROAR', False, 1.0, {'segs': [(0.17, 0.58, 1.0)]}),
+        165: ('ROAR', False, 0.5, {'segs': [(0.58, 1.0, 1.0)]}),
         # golpes (mods/_mechagodzilla3_ste_src/moves.json): janela de acerto do STE no comentario
         10: ('JAB_RIGHT', False, None, dict(NAT, face={'from': 0.32})),            # Jab_right, 16-32%
         11: ('JAB_LEFT', False, None, dict(NAT, face={'from': 0.34})),             # Jab_left, 16-34%

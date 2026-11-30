@@ -1278,8 +1278,9 @@ namespace wotm_train
     void callFn(uint8_t *rdram, R5900Context *ctx, PS2Runtime *rt, uint32_t fn, uint32_t a0, uint32_t a1, uint32_t a2);
     // WOTM_FORCESPECIAL=<segundos>: o monstro do slot 0, parado ou correndo, entra no estado do especial dele (Monster +0x7980) a cada
     // tantos segundos, para o smoke (tools/smoke.ps1) conferir o sopro de todo monstro sem depender da IA resolver usar
-    int g_forceSpecial = 0;
-    constexpr uint32_t kSpecialPtr = 0x7980u, kIdleState = 0x7984u, kRunState = 0x79ACu;
+    // WOTM_FORCECROWD=<segundos>: o mesmo com o crowd control (StateCrowdControl), com o medidor cheio ou nao
+    int g_forceSpecial = 0, g_forceCrowd = 0;
+    constexpr uint32_t kSpecialPtr = 0x7980u, kIdleState = 0x7984u, kRunState = 0x79ACu, kCrowdState = 0xF3F0u;
 
     void monsterUpdate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
@@ -1301,6 +1302,19 @@ namespace wotm_train
                 last = f;
                 std::fprintf(stderr, "[treino] especial forcado no slot 0 (WOTM_FORCESPECIAL)\n");
                 callFn(rdram, ctx, runtime, wotm::fn::enterNewState__7MonsterP12MonsterState, m, sp, 0);
+            }
+        }
+        if (g_forceCrowd > 0 && slot == 0)
+        {
+            static uint32_t last = 0;
+            const uint32_t f = frameNow(rdram), st = rd32(rdram, m + 0x34) & 0x1FFFFFFFu;
+            if (f < last)
+                last = f;
+            if (f - last >= uint32_t(g_forceCrowd) * 60u && (st == m + kIdleState || st == m + kRunState))
+            {
+                last = f;
+                std::fprintf(stderr, "[treino] crowd control forcado no slot 0 (WOTM_FORCECROWD)\n");
+                callFn(rdram, ctx, runtime, wotm::fn::enterNewState__7MonsterP12MonsterState, m, m + kCrowdState, 0);
             }
         }
         const bool on = g_on.load(std::memory_order_relaxed);
@@ -1471,6 +1485,8 @@ void wotmTrainingInstall(PS2Runtime &runtime)
         g_on = true;
     if (const char *e = std::getenv("WOTM_FORCESPECIAL"); e && *e)
         g_forceSpecial = std::clamp(std::atoi(e), 0, 600);
+    if (const char *e = std::getenv("WOTM_FORCECROWD"); e && *e)
+        g_forceCrowd = std::clamp(std::atoi(e), 0, 600);
     if (const char *e = std::getenv("WOTM_HITLOG"); e && *e)
         if ((g_moveLog = std::fopen(e, "w")))
             std::setvbuf(g_moveLog, nullptr, _IONBF, 0);   // o processo e encerrado de fora: nada fica no buffer

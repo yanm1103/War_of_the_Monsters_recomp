@@ -1750,6 +1750,7 @@ namespace wotm_custom
     uint32_t g_fxOwner = 0;   // monstro dono dos efeitos criados agora (0 = nenhum)
     bool g_fxShot = false;    // os efeitos criados agora sao da explosao do tiro padrao de g_fxOwner
     bool g_fxBreath = false;  // os efeitos criados agora sao do FireBreath de g_fxOwner (Activate, TestCollis): o "hide" do breathFx so vale neles
+    bool g_fxCrowd = false;   // os efeitos criados agora sao do StateCrowdControl::transitionInto de g_fxOwner
     bool g_fxShotFx = false;  // ... sao do tiro padrao de g_fxOwner, que tem "shotFx" (InitWeapon, DetonateWeapon): vale o "hide" dele
 
     bool togeraFx(uint32_t preset)
@@ -1789,8 +1790,18 @@ namespace wotm_custom
     void fxCreate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t entry, PS2Runtime::RecompiledFunction orig)
     {
         const int presetReg = entry == kFxPos ? 5 : 6;   // (pos, id, ...) / (pos, mat, id, ...); fora do GPR_U32, que nao poe parenteses
-        const uint32_t preset = ctx->pc == entry ? GPR_U32(ctx, presetReg) : ~0u;
+        uint32_t preset = ctx->pc == entry ? GPR_U32(ctx, presetReg) : ~0u;
         const uint32_t owner = g_fxOwner;
+        if (g_fxCrowd && preset != ~0u)   // crowd control emprestado ("crowd"): a particula do dono no lugar da do tipo
+            if (const wotm::mods::Custom *cu = owner ? customOf(rdram, owner) : nullptr; cu && cu->crowd && preset == wotm::mods::crowdPreset(cu->type))
+            {
+                const uint32_t to = wotm::mods::crowdPreset(cu->crowd);
+                static std::set<std::string> logged;
+                if (logged.insert(cu->id).second)
+                    std::fprintf(stderr, "[custom] %s: crowd control com o preset %u (no lugar do %u)\n", cu->id.c_str(), to, preset);
+                preset = to;
+                ctx->r[presetReg] = _mm_set_epi64x(0, static_cast<int64_t>(to));
+            }
         orig(rdram, ctx, runtime);
         const uint32_t idx = GPR_U32(ctx, 2);
         static const bool dbg = [] { const char *e = std::getenv("WOTM_FXCREATELOG"); return e && *e && *e != '0'; }();
@@ -2016,7 +2027,9 @@ namespace wotm_custom
     void crowdInto(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = ctx->pc == kCrowdInto ? READ32(GPR_U32(ctx, 4) + kCrowdOwner) : 0;
+        g_fxCrowd = m != 0;
         withFxOwner(rdram, ctx, runtime, m, g_origCrowdInto);
+        g_fxCrowd = false;
     }
     // Monstro da luta dono de um Weapon (pelo m_ownerId; 0 = nenhum: o dono pode ser um veiculo, uma torre)
     uint32_t weaponOwner(uint8_t *rdram, uint32_t w)

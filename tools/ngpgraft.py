@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Copies the parts another monster's special attack needs into a custom monster's own files.
+"""Copies the parts another monster's special attack or crowd control needs into a custom monster's own files.
 
   python tools/ngpgraft.py <files dir> <special> [--disc disc]     # e.g. mods/CJ/monsters/cj/files robo-47
+  python tools/ngpgraft.py <files dir> --crowd <monster> [--disc disc]
 
 The game registers some models of a special only from the .NGP of the monster that owns it (docs/FORMATS.md, "Level object
 ids"): on another body they do not exist. This tool copies them, from the owner's disc file, into the custom's .NGP (the one
@@ -13,7 +14,9 @@ and the port registers for that monster only (native/runtime/wotm_custom.inc, "s
 Each part is the closed range of the source image that holds its subtree (no pointer out of it), appended at the end of the
 image with the same alignment; the parts hang under a new copy of root 1 (the attachments group) and the animated ones join
 a new ANIM_MGR. Their textures go to the end of the .TEX with ids after the custom's, and their palettes to the end of the
-.RTX. Running it again on files that already have the parts changes nothing.
+.RTX. --crowd (monster.json "crowd") copies the model of the owner's crowd control, with its animation 164: the game finds it by
+its id alone (type + 3, the attachment of StateCrowdControl's fxEp and of its animation handle), so the copy takes the id of the
+custom's type and the place of the base's own in the attachments group and in the ANIM_MGR. Running it again on files that already have the parts changes nothing.
 Only the standard library; it reads the user's disc (nothing of the game goes to the repo).
 """
 import bisect
@@ -33,6 +36,11 @@ FX_IDS = (0x11F9, 0x11FA, 0x11FD, 0x11FE, 0x11FF, 0x1201)
 SPECIALS = {
     "robo-47": ("ROBOT0", (4005, 0x11FF)),   # the missile (weapon type 13) and the shock dome it opens on impact
 }
+# crowd control (monster.json "crowd") -> (source file stem, the owner's type bits): the model is the attachment type + 3
+CROWDS = {
+    "robo-47": ("ROBOT0", 0x40),
+}
+CROWD_ID = 3
 # the locked reticle: the reticle (attachment id type + 5) is a SWITCH on Monster::m_reticleState whose child 2 (locked) is a
 # CHAR_INSTANCE (id type + 5) spinning an ANIM_XFORM with Monster::m_anims[191]. Robo-47's has a sprite under it, which the
 # RobotSpecial spins faster when locked; Ultra-V's has a NULL. These specials copy the owner's sprite under the custom's.
@@ -108,12 +116,45 @@ def closed_range(img, slots, starts, node):
             return lo, hi, nodes
 
 
+def crowd_shape(img, node):
+    """The kinds of the nodes of the crowd control model at `node`: what tells the owner's from the base's."""
+    return [img.u32(n) & 63 for n in mechamon.subtree(img, node)]
+
+
+def crowd_slots(img, node):
+    """(pointer slot of the attachments group, pointer slot of the ANIM_MGR) that hold the model at GROUP `node` and its
+    CHAR_INSTANCE."""
+    ci = [n for n in mechamon.subtree(img, node) if img.u32(n) & 63 == 25]
+    kid, mgr = [], []
+    for r in img.roots():
+        r &= 0x0FFFFFFF
+        if img.u32(r) & 63 == 1:
+            kid += [r + 0x20 + 4 * k for k in range(img.u16(r + 8)) if img.u32(r + 0x20 + 4 * k) & 0x0FFFFFFF == node]
+        elif img.u32(r) & 63 == 7:
+            mgr += [r + 8 + 4 * k for k in range(img.u32(r + 4)) if img.u32(r + 8 + 4 * k) & 0x0FFFFFFF in ci]
+    if len(ci) != 1 or len(kid) != 1 or len(mgr) != 1:
+        raise GraftError("crowd control model at %#x: %d CHAR_INSTANCE, %d in the attachments group, %d in the ANIM_MGR (one each)" % (
+            node, len(ci), len(kid), len(mgr)))
+    return kid[0], mgr[0]
+
+
 def graft(files, special, source, log=print):
     """Copies the parts of `special` into the files in `files`; `source(rel)` is the local path of a disc file ("MON/ROBOT0.NGP").
     False when they were already there."""
     if special not in SPECIALS:
         raise GraftError("no parts known for the special %r (only %s)" % (special, ", ".join(SPECIALS)))
-    stem, ids = SPECIALS[special]
+    return _graft(files, *SPECIALS[special], special, None, source, log)
+
+
+def graft_crowd(files, crowd, source, log=print):
+    """Puts the crowd control model of `crowd` in the place of the base's. False when it was already there."""
+    if crowd not in CROWDS:
+        raise GraftError("no crowd control model known for %r (only %s)" % (crowd, ", ".join(CROWDS)))
+    stem, bits = CROWDS[crowd]
+    return _graft(files, stem, (), None, bits, source, log)
+
+
+def _graft(files, stem, ids, special, crowd, source, log):
     src_path = {e: source("MON/%s%s" % (stem, e)) for e in (".NGP", ".PTR", ".TEX", ".RTX")}
     for e, p in src_path.items():
         if not p or not os.path.exists(p):
@@ -133,11 +174,21 @@ def graft(files, special, source, log=print):
     if special in LOCK_RETICLE and not lock:
         log("%s: no locked reticle to fill (SWITCH id type + 5 with a CHAR_INSTANCE in child 2); skipped" % name)
     lock = lock if lock and dst.u32(lock[1]) & 63 != 0 else None   # an OBJECT there already: done
-    if not todo and not lock:
+    src = ngp.Image.load(src_path[".NGP"])
+    if crowd is not None:
+        c_src = find_node(src, crowd + CROWD_ID)
+        c_id = next(dst.u32(r) >> 18 for r in dst.roots() if dst.u32(r) & 63 == 1 and dst.u32(r) >> 18) + CROWD_ID
+        c_dst = find_node(dst, c_id)
+        if c_src is None or c_dst is None:
+            raise GraftError("no crowd control model (%#x in %s, %#x in %s)" % (crowd + CROWD_ID, stem, c_id, name))
+        if crowd_shape(src, c_src) == crowd_shape(dst, c_dst):
+            log("%s: already has the crowd control model of %s" % (name, stem))
+            return False
+        c_slots = crowd_slots(dst, c_dst)
+    elif not todo and not lock:
         log("%s: already has the parts of %s (%s)" % (name, special, ", ".join("%#x" % own_id(i) for i in ids)))
         return False
 
-    src = ngp.Image.load(src_path[".NGP"])
     jobs = []   # (old id or None for the locked reticle's visual, node in the source)
     for old in todo:
         node = find_node(src, old)
@@ -149,6 +200,8 @@ def graft(files, special, source, log=print):
         if not s or src.u32(s[1]) & 63 != 0:
             raise GraftError("%s has no sprite in its locked reticle" % stem)
         jobs.append((None, s[1]))
+    if crowd is not None:
+        jobs.append((crowd + CROWD_ID, c_src))
     s0, s1, s2 = mechamon.read_ptr(src_path[".PTR"])
     d0, d1, d2 = mechamon.read_ptr(path[".PTR"])
     slots = sorted(B + x for x in s0)
@@ -189,15 +242,16 @@ def graft(files, special, source, log=print):
             lock_new = new(node)
             log("locked reticle: %s's sprite %#x..%#x (%d bytes) at %#x" % (stem, lo, hi, hi - lo, nb))
             continue
+        new_id = c_id if crowd is not None else own_id(old)
         renamed = 0
         for n in nodes:
             w = src.u32(n)
             if w >> 18 == old:
-                struct.pack_into("<I", img, new(n) - B, (w & 0x3FFFF) | (own_id(old) << 18))
+                struct.pack_into("<I", img, new(n) - B, (w & 0x3FFFF) | (new_id << 18))
                 renamed += 1
         parts.append((old, new(node), [new(c) for c in cis]))
         log("%#x -> %#x: %s %#x..%#x (%d bytes) at %#x, %d nodes renamed, %d animated" % (
-            old, own_id(old), stem, lo, hi, hi - lo, nb, renamed, len(cis)))
+            old, new_id, stem, lo, hi, hi - lo, nb, renamed, len(cis)))
 
     # textures and palettes
     dtex_path = path[".TEX"]
@@ -217,7 +271,13 @@ def graft(files, special, source, log=print):
         struct.pack_into("<Q", img, n - B, (v & ~(0x3FFF << 37)) | (cbp_map.get(cbp, cbp) << 37))
 
     # root 1 (attachments group) and the ANIM_MGR: new copies with the parts added
-    if parts:
+    if crowd is not None:   # in the base's place: the pointers are already in the .PTR
+        (_, node, cis), = parts
+        if len(cis) != 1:
+            raise GraftError("%s: %d CHAR_INSTANCEs in the crowd control model (one expected)" % (stem, len(cis)))
+        for slot, to in zip(c_slots, (node, cis[0])):
+            struct.pack_into("<I", img, slot - B, (dst.u32(slot) & 0xF0000000) | to)
+    elif parts:
         roots = dst.roots()
         ri = next(i for i, r in enumerate(roots) if dst.u32(r) & 63 == 1 and dst.u32(r) >> 18 == 0)
         mi = next(i for i, r in enumerate(roots) if dst.u32(r) & 63 == 7)
@@ -257,12 +317,17 @@ def graft(files, special, source, log=print):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0].startswith("-"):
+    if len(argv) < 2 or argv[0].startswith("-") or (argv[1] == "--crowd" and len(argv) < 3):
         print(__doc__)
         return 1
     disc = argv[argv.index("--disc") + 1] if "--disc" in argv else "disc"
     try:
-        graft(argv[0], argv[1], lambda rel: os.path.join(disc, *rel.split("/")))
+        def source(rel):
+            return os.path.join(disc, *rel.split("/"))
+        if argv[1] == "--crowd":
+            graft_crowd(argv[0], argv[2], source)
+        else:
+            graft(argv[0], argv[1], source)
     except GraftError as e:
         print("ngpgraft:", e, file=sys.stderr)
         return 1
