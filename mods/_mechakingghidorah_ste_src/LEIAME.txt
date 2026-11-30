@@ -33,4 +33,4 @@ Narrador: a fala "MECHAG INTRO" do locutor do STE (MGG e o Megaguirus; o MECHAG 
 O nome na tela (HUD, 11 letras) sai igual ao do King Ghidorah ("ghidorah"): a regra do jogo pega a ultima palavra que cabe.
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
 Agarrar (170, 185) pelo LIFT2HAND e "burn": false no breathFx, como no King Ghidorah. Dash (264, 265) pelo RUN do STE: o do Raptros cruza as asas.
-Olhos: submalha rigida nas duas cabecas laterais, como no King Ghidorah.
+Olhos: submalha rigida nas duas cabecas laterais; eye_patch.py (uv e paint), como no King Ghidorah.

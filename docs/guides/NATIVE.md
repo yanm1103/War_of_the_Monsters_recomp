@@ -250,6 +250,9 @@ Plan and the owner's decisions: `docs/investigacoes/2026-11-13/modo_arcade_plano
   screen, no repeated monster while possible, with an unlocked costume nobody else on the same monster has. Fight 5 is the boss,
   Goliath Prime (stage 3) or Cerebulon (stage 11), drawn at the start, on its adventure stage (`m_mode` 1, the co-op campaign with
   2 to 4 players; its AIs are the stage's adventure AIs).
+- **Loading screen:** `Shell::DisplayLoadBackground` picks the poster from `m_levelNum` before that (end of `EvaluateGameStatus` with
+  `m_restart`; screen 99 of the menus for the first fight), so a hook at its entry writes the stage of the fight, and draws the run if it
+  is only armed.
 - **Writing a fight:** at the entry of `ResolveCommandLineArguments` (the main loop builds the stage from `m_levelNum` after it):
   mode (`Shell+0x2C10`, `+0x2B54`), stage, `m_numAIs`, the CPUs' `m_monsterSel[4..]` and `m_costume[2..]`, `m_killTarget` 0.
   `InitPlayerLives` gives every player 2 lives (1 respawn per fight).

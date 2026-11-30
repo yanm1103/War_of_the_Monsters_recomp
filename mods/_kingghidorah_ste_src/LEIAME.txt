@@ -5,7 +5,9 @@ decolar 30, bater asas 113/114, planar 110/111) e o resto do que o STE nao tem. 
 Corpo: tools/ste/export_dae.py <iso> Ghidorah.cmp <pasta> --name ghidorah_ste (.dae/.png aqui). Biped com tres pescocos (L, M, R:
 Neck1 a Neck5, Head, Jaw), asas na cadeia do braco (Clavicle, UpperArm, Forearm; a Hand nao tem pele) penduradas no Neck1 M, uma
 cauda de 13, dois dedos por pe.
-Olhos: uma submalha rigida de 8 vertices por cabeca, sem UV (texel 0,0, o dourado do fundo da textura; a cor do material e branca).
+Olhos: uma submalha rigida de 8 vertices por cabeca, sem UV (texel 0,0, o dourado #EFAD5A do
+fundo da textura), que o STE desenha sem luz (206,150,60 na tela, igual nas tres cabecas). eye_patch.py uv <.dae> depois do export_dae
+(um quadrado proprio da textura) e eye_patch.py paint <.dae> dragon0_t0013.png depois do x0.62 (o dourado sem escurecer).
 Esqueleto: tools/rigmaps/ste_ghidorah.json. A asa do Raptros (bone33 ombro, bone32, bone31 pulso, bases dos dedos 30/29/28) move a
 asa; o pescoco dele (bone18, bone17, cabeca bone16) move os tres pescocos; os bracinhos dele nao movem nada. Mandibulas e dedos dos
 pes so se mexem nas animacoes do STE. Bocas na fenda entre focinho e mandibula de cada cabeca (o vertice mais a frente de cada uma
