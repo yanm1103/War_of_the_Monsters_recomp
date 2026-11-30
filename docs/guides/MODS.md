@@ -658,7 +658,8 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   deaths, 0 crowd control, 17 entering counter block.
 - `kind`: the port's own rules for the monster (`wotm_custom.inc`). Only `"mecha"` for now (below); empty = the type's.
 - `crowd`: another monster's crowd control (`"crowd": "robo-47"`). The port swaps the particle the state creates (only between
-  types that create a single one: Robo-47, Togera and the types 9 and 11). The model of the wave is copied by the rig import (or
+  types that create a single one: Robo-47, Togera and the types 9 and 11) and draws it in the monster's `fireColor`, when it has one,
+  saturated (Robo-47's orange spirals are dense and additive: a light colour would add up to white). The model of the wave is copied by the rig import (or
   `python tools/ngpgraft.py <files dir> --crowd robo-47`, the only source it knows) over the base's own, under the id the game
   looks it up by (type + 3). The numbers are the key 0xFE1 of the `.CHR` and the sound is a sound of the type's bank, both in the
   custom's own files; the body animations are 163 to 165, and the state advances by their length (164 lasts 60 frames on

@@ -1792,7 +1792,8 @@ namespace wotm_custom
         const int presetReg = entry == kFxPos ? 5 : 6;   // (pos, id, ...) / (pos, mat, id, ...); fora do GPR_U32, que nao poe parenteses
         uint32_t preset = ctx->pc == entry ? GPR_U32(ctx, presetReg) : ~0u;
         const uint32_t owner = g_fxOwner;
-        if (g_fxCrowd && preset != ~0u)   // crowd control emprestado ("crowd"): a particula do dono no lugar da do tipo
+        bool crowdFx = false;
+        if (g_fxCrowd && preset != ~0u)   // crowd control emprestado ("crowd"): a particula do dono no lugar da do tipo, na fireColor
             if (const wotm::mods::Custom *cu = owner ? customOf(rdram, owner) : nullptr; cu && cu->crowd && preset == wotm::mods::crowdPreset(cu->type))
             {
                 const uint32_t to = wotm::mods::crowdPreset(cu->crowd);
@@ -1800,6 +1801,7 @@ namespace wotm_custom
                 if (logged.insert(cu->id).second)
                     std::fprintf(stderr, "[custom] %s: crowd control com o preset %u (no lugar do %u)\n", cu->id.c_str(), to, preset);
                 preset = to;
+                crowdFx = true;
                 ctx->r[presetReg] = _mm_set_epi64x(0, static_cast<int64_t>(to));
             }
         orig(rdram, ctx, runtime);
@@ -1818,7 +1820,15 @@ namespace wotm_custom
                 return;
         }
         const uint32_t shot = owner && g_fxShot ? shotColorOf(rdram, owner) : 0;
-        const uint32_t color = shot ? shot : owner && togeraFx(preset) ? fireColorOf(rdram, owner) : 0;
+        uint32_t color = shot ? shot : owner && (togeraFx(preset) || crowdFx) ? fireColorOf(rdram, owner) : 0;
+        if (crowdFx && color)   // particula densa e aditiva: uma cor clara soma ate o branco; o cubo dos canais a satura no mesmo matiz
+        {
+            const float top = float(std::max({color >> 16 & 255u, color >> 8 & 255u, color & 255u, 1u}));
+            uint32_t deep = color & 0xFF000000u;
+            for (int sh = 0; sh <= 16; sh += 8)
+                deep |= static_cast<uint32_t>(std::pow(float(color >> sh & 255u) / top, 3.f) * 255.f + 0.5f) << sh;
+            color = deep;
+        }
         g_wotmFxTint[idx].store(color ? ((preset + 1) << 24 | (color & 0xFFFFFFu)) : 0, std::memory_order_relaxed);
         if (color)
         {

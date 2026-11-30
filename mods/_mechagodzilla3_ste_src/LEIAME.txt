@@ -40,7 +40,7 @@ STE corre ate o fim do raio, tamanhos "Normalized") estao em breathfx_absoluteze
 "hide": [8, 51, 148, 80, 81].
 Tiro ("shotFx"): ste_fx.py <iso> shot MechaGodzilla3.cmp finger_rocket <pasta>/fx --impact Missile_impact --launch mecha_finger_release
 (a explosao vem do fx.bdp); shotfx_rocket.json e o resultado com os tamanhos ajustados. "fireColor" #60B0FF.
-Crowd control: o do Robo-47. "crowd": "robo-47" no monster.json (o monster rig poe o modelo da onda no lugar do redemoinho do Togera,
+Crowd control: o do Robo-47, com as espirais (a particula, laranja nele) na "fireColor". "crowd": "robo-47" no monster.json (o monster rig poe o modelo da onda no lugar do redemoinho do Togera,
 por isso aqui nao se usa o crowd_color.py), animacoes 163 a 165 do ROAR (PROFILES, com os 60 quadros do 164 dele; no ar ficam a 192 e
 a 193 do Togera) e crowd_robo47.py <disc> <LIZARD.CHR> <LIZARD_S.BNK> sounds/lizard_s_000__MGZ_ROAR_2.wav
 sounds/lizard_s_000__crowd_robo47.wav: os numeros (chave 0xFE1 do ROBOT.CHR; refazer depois do chr_moves.py) e o som 0 (o rugido com
