@@ -9,7 +9,7 @@ Esqueleto: tools/rigmaps/ste_mghidorah.json (o do King Ghidorah sem as Hand, com
 de cada cabeca e da mandibula). Altura: --height 142 (o corpo tem 119 de altura no STE, como o do King Ghidorah).
 Animacoes: tools/ste/ste_clips.py <iso> MGhidorah.cmp clips.json (ID_MAP do 2000 + PROFILES['MGhidorah']), depois tools/retarget.py
 <DRAGON0.glb> mechaghidorah_ste.dae tools/rigmaps/ste_mghidorah.json rig.glb --height 142 --own clips.json --base disc/MON/DRAGON0.NGP.
-O bater de asas (113/114) e o HOVER_IDLE do STE em ciclo de 1,33 s, como no King Ghidorah. O STE nao tem TAUNT (92 = INTRO_ROAR2),
+O bater de asas (113/114) e o HOVER_IDLE do STE em ciclo de 1,33 s, como no King Ghidorah. O STE nao tem TAUNT (92 = DOUBLEBITE, 2,0 s),
 1HAND_PICKUP (41 = 1HAND_PICKUP_MIDDLE), THROW_OBJECT (55/56 = THROW_1HAND) nem WALK_LIFTING_OBJECT (173 = WALK_LIFTING) para ele.
 O mod: modkit.py monster new "Mecha King Ghidorah" mechaghidorah_ste --base raptros --costume 0 --name "MECHA KING GHIDORAH" --ai;
 modkit.py monster mesh export ... (DRAGON0.glb); monster rig ... mechaghidorah_ste_rig.glb; textura dragon0_t0013.png =
@@ -32,3 +32,5 @@ Logo: mklogo.py logo.png C:\Windows\Fonts\impact.ttf (tipografico, aco; "MECHA K
 Narrador: a fala "MECHAG INTRO" do locutor do STE (MGG e o Megaguirus; o MECHAG e o do Mecha-King Ghidorah, pelo nome e pela duracao); tools/ste/ste_sound.py <iso> godzilla_voice_e <pasta> --match "<NOME> INTRO" (o banco de voz do locutor do STE, godzilla_voice_e; o WAV fica aqui como narrator_ste.wav) + ffmpeg (corta o silencio do fim, 44100 Hz mono, 128k): narrator/mechaghidorah_ste.mp3.
 O nome na tela (HUD, 11 letras) sai igual ao do King Ghidorah ("ghidorah"): a regra do jogo pega a ultima palavra que cabe.
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
+Agarrar (170, 185) pelo LIFT2HAND e "burn": false no breathFx, como no King Ghidorah. Dash (264, 265) pelo RUN do STE: o do Raptros cruza as asas.
+Olhos: submalha rigida nas duas cabecas laterais, como no King Ghidorah.

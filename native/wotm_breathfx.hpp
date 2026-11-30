@@ -80,6 +80,9 @@ struct Config {
     // hasPitch diz se a chave veio: o runtime compila com /fp:fast, onde "pitch == pitch" e verdade mesmo com NAN
     float pitch = 0.f;
     bool hasPitch = false;
+    // false: o acerto (do sopro no breathFx, da explosao do tiro no shotFx) nao poe fogo no monstro atingido. No jogo o bafo do tipo 0x120
+    // (Raptros) queima quem acerta; o dano do acerto em si e outro (dispatchHit) e continua
+    bool burn = true;
     bool hides(uint32_t preset) const {
         for (int p : hide)
             if (uint32_t(p) == preset) return true;

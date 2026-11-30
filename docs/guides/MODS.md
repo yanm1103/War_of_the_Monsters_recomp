@@ -585,6 +585,9 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
     monster nearest to it within that cone (sideways and up or down), at any distance (the drawn breath goes past the reach of the hit), and the layers follow that axis.
   - `pitch` (degrees, + up; missing = off): before `aim`, the breath axis becomes the monster's front tilted by that much, for a
     mouth that does not face forward in the breath pose (King Ghidorah's middle head is raised while the three beams fire).
+  - `burn` (default true): `false` keeps the hit from setting the victim on fire (`Monster::lightOnFire`), which Raptros's breath does on
+    top of its damage; the damage of the hit itself stays. In `shotFx`, the same for the shot's explosion. Log:
+    `[custom] ghidorah_ste: acerto sem fogo (burn false)`.
   - `scale`: multiplies every layer's sizes, speeds and spawn area. `hide`: the presets that disappear when this monster's
     `FireBreath` creates them (default `[8, 51, 148]`: Togera's breath core, cloud and sparks; Raptros's fire is `53, 149`; add `80, 81`, the hit flash and
     sparks, when the layers bring their own hit).

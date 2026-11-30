@@ -216,6 +216,7 @@
       81
     ],
     "pitch": 0,
+    "burn": false,
     "aim": 45,
     "layers": [
       {

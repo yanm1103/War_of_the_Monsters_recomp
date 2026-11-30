@@ -220,7 +220,10 @@ PROFILES = {
         55: ('THROW_OBJECT', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
         56: ('THROW_OBJECT', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
         172: ('LIFTING_IDLE_OBJECT', True, None),
-        170: None, 185: None, 240: None, 241: None,
+        # agarrar: o STE nao tem GRAB; o comeco do LIFT2HAND estica as tres cabecas para a frente (42%), a pose em que o LIFT (171) comeca
+        170: ('LIFT2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.46)]}),
+        185: ('LIFT2HAND', False, 20 / 60.0, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.55)]}),
+        240: None, 241: None,
         # especial (Gravity Beams): o preparo e a carga do STE; no disparo as tres cabecas ficam paradas o clipe todo (so a cauda
         # mexe), entao ele inteiro vira o laco; o fim e o ultimo trecho dele, e o jogo mistura para o idle
         160: ('ELECTRIC_BLAST_CHARGE', False, 1.2),
@@ -247,11 +250,14 @@ PROFILES = {
         25: ('TAIL_SWEEP', False, None, dict(NAT, face={'from': 0.63})),         # Tail Sweep (Down B), 32-63%
     },
     # Mecha-King Ghidorah: o mesmo corpo e esqueleto do King Ghidorah (sem as juntas Hand), o mesmo voo do Raptros. O STE nao tem
-    # TAUNT, VICTORY, 1HAND_PICKUP, THROW_OBJECT nem WALK_LIFTING_OBJECT para ele: o que muda em relacao ao 'Ghidorah' e o nome.
+    # TAUNT, VICTORY, 1HAND_PICKUP, THROW_OBJECT nem WALK_LIFTING_OBJECT para ele (92 e o DOUBLEBITE): o que muda em relacao ao 'Ghidorah' e o nome.
     'MGhidorah': {
         113: ('HOVER_IDLE', True, 1.33),
         114: ('HOVER_IDLE', True, 1.33),
-        92: ('INTRO_ROAR2', False, None),
+        92: ('DOUBLEBITE', False, None),    # 2,0 s: as cabecas se armam e mordem para a frente (os rugidos do STE passam de 3,5 s)
+        # dash: o do Raptros retargetado cruza as asas; a corrida do STE as leva para tras, separadas. 40 quadros, como o do disco
+        264: ('RUN', False, 40 / 60.0, {'settle': True}),
+        265: ('RUN', True, 40 / 60.0),
         130: ('ROAR', False, None),
         71: ('BLOCKHIT_F_STAND', False, None),
         77: ('BLOCKHIT_F_STAND', False, None),
@@ -267,7 +273,10 @@ PROFILES = {
         56: ('THROW_1HAND', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
         172: ('LIFTING_IDLE_OBJECT', True, None),
         173: ('WALK_LIFTING', True, None),
-        170: None, 185: None, 240: None, 241: None,
+        # agarrar: o STE nao tem GRAB; o comeco do LIFT2HAND estica as tres cabecas para a frente (42%), a pose em que o LIFT (171) comeca
+        170: ('LIFT2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.46)]}),
+        185: ('LIFT2HAND', False, 20 / 60.0, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.55)]}),
+        240: None, 241: None,
         # especial (Gravity Beams), como no King Ghidorah: o STE tem os mesmos TRIPLE_ENERGY_BEAM e ELECTRIC_BLAST_CHARGE
         160: ('ELECTRIC_BLAST_CHARGE', False, 1.2),
         161: ('TRIPLE_ENERGY_BEAM', True, None),

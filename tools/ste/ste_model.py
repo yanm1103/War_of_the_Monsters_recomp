@@ -118,6 +118,9 @@ def _plausible(t, toff, nv):
         x, y, z = struct.unpack_from('<3f', t, toff + i * 16)
         if not all(abs(v) < 3000 for v in (x, y, z)) or x != x or y != y or z != z:
             return False
+    w4 = [struct.unpack_from('<I', t, toff + i * 16 + 12)[0] for i in range(nv)]
+    if all(v in (0, 0x3f800000) for v in w4) and any(w4):
+        return True   # rigida (olhos, aletas): o flag de desenhar e o 4o dword; o byte 3 da normal pode ser 1 (olhos do King Ghidorah)
     ko = toff + nv * 16
     for i in range(n):
         if t[ko + i * 4 + 3] not in (0, 0x7f):

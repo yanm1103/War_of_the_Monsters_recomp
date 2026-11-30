@@ -1865,6 +1865,27 @@ namespace wotm_custom
         g_breathLimit = std::max(0.f, (p[0] - muzzle[0]) * axis[0] + (p[1] - muzzle[1]) * axis[1] + (p[2] - muzzle[2]) * axis[2]);
         g_breathBlocked = hit;
     }
+    // "burn": false do breathFx/shotFx: o acerto do sopro (FireBreath::TestCollis) ou a explosao do tiro (Weapon::DetonateWeapon) do
+    // dono nao chama o Monster::lightOnFire da vitima
+    constexpr uint32_t kLightOnFire = wotm::fn::lightOnFire__7Monsterffi;
+    PS2Runtime::RecompiledFunction g_origLightOnFire = nullptr;
+    void lightOnFire(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        if (ctx->pc == kLightOnFire && g_fxOwner && (g_fxBreath || g_fxShotFx))
+        {
+            const wotm::mods::Custom *cu = customOf(rdram, g_fxOwner);
+            const wotm::breathfx::Config *cfg = !cu ? nullptr : g_fxBreath ? cu->breathFx.get() : cu->shotFx.get();
+            if (cfg && !cfg->burn)
+            {
+                static std::set<std::string> logged;
+                if (logged.insert(cu->id).second)
+                    std::fprintf(stderr, "[custom] %s: acerto sem fogo (burn false)\n", cu->id.c_str());
+                ctx->pc = GPR_U32(ctx, 31);
+                return;
+            }
+        }
+        g_origLightOnFire(rdram, ctx, runtime);
+    }
     void breathCollis(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = ctx->pc == kBreathCollis ? READ32(GPR_U32(ctx, 4) + kBreathOwner) : 0;
@@ -2194,6 +2215,8 @@ void wotmCustomInstall(PS2Runtime &runtime)
         runtime.registerFunction(kBreathCollis, &breathCollis);
     if ((g_origBreathLos = runtime.lookupFunction(kLos)))
         runtime.registerFunction(kLos, &breathLos);
+    if ((g_origLightOnFire = runtime.lookupFunction(kLightOnFire)))
+        runtime.registerFunction(kLightOnFire, &lightOnFire);
     if ((g_origDetonate = runtime.lookupFunction(kDetonate)))
         runtime.registerFunction(kDetonate, &detonate);
     if ((g_origInitWeapon = runtime.lookupFunction(kInitWeapon)))

@@ -16,6 +16,6 @@ for a in ANCHORS:
             L['anchor'] = a
         layers.append(L)
 layers += hit
-out = {'scale': 1.0, 'hide': [8, 51, 148, 53, 149, 80, 81], 'pitch': 0, 'aim': 45, 'layers': layers}
+out = {'scale': 1.0, 'hide': [8, 51, 148, 53, 149, 80, 81], 'pitch': 0, 'burn': False, 'aim': 45, 'layers': layers}
 json.dump(out, open(sys.argv[2], 'w'), indent=2)
 print(len(layers), 'camadas')

@@ -1,6 +1,7 @@
 // wotm_cursor.inc: cursor do mouse do jogo (native/assets/cursor.png) no lugar do cursor do sistema. O do sistema fica escondido sobre a
 // janela (HideCursor) e a seta e desenhada por cima do quadro, na posicao do mouse, com a ponta (canto 0,0 da imagem) no ponto do clique.
-// Tamanho: kHeight da altura da janela. Preso (camera moderna) o cursor ja some sozinho (DisableCursor). WOTM_CURSOR=0 deixa o do sistema.
+// Tamanho: kHeight da altura da janela. Preso (camera moderna) o cursor ja some sozinho (DisableCursor). A opcao GAME CURSOR (aba FEATURES; WOTM_CURSOR)
+// desligada deixa o do sistema.
 // A imagem vem embutida nos executaveis (recurso WOTM_CURSOR do native/wotm.rc); no Linux, assets/cursor.png (wotm_assets.hpp).
 // Incluido por wotm_live.inc, depois do wotm_prompts.inc (que declara as funcoes de recurso do Windows).
 #include "wotm_assets.hpp"
@@ -9,6 +10,7 @@ namespace wotm_cursor
 {
 static Texture2D g_tex{};
 static bool g_tried = false;
+static bool g_hid = false;   // quem escondeu o do sistema foi o draw
 constexpr float kHeight = 0.025f;   // altura da seta, em fracao da altura da janela
 
 static bool load()
@@ -42,12 +44,17 @@ static bool load()
 // Thread da janela, no fim de cada apresentacao (depois do quadro e dos paineis de debug). Esconde o cursor do sistema e desenha a seta.
 static void draw()
 {
-    static const bool off = [] { const char *e = std::getenv("WOTM_CURSOR"); return e && e[0] == '0'; }();
-    if (off || !load()) return;
     if (wotm::mouse::g_captured.load(std::memory_order_relaxed)) return;   // preso: o cursor ja esta escondido (DisableCursor)
+    if (!wotm::settings::on(wotm::settings::GameCursor))
+    {
+        if (g_hid && IsCursorHidden()) ShowCursor();   // desligada com o jogo aberto: devolve o do sistema
+        g_hid = false;
+        return;
+    }
+    if (!load()) return;
     if (!IsCursorOnScreen())
         return;   // fora da janela: o do sistema, que o HideCursor so esconde sobre a area do cliente
-    if (!IsCursorHidden()) HideCursor();   // o EnableCursor (cursor solto da camera) o mostra de volta
+    if (!IsCursorHidden()) HideCursor(), g_hid = true;   // o EnableCursor (cursor solto da camera) o mostra de volta
     const Vector2 m = GetMousePosition();
     const float h = std::max(16.f, kHeight * float(GetScreenHeight()));
     const float w = h * float(g_tex.width) / float(g_tex.height);

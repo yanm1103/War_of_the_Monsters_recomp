@@ -22,3 +22,5 @@ modkit.py monster stats "Godzilla 2000" godzilla_ste (uma vez), depois tools/chr
 "speed" em moves.json (1 = o ritmo do STE).
 Logo: logo_source.webp centrado num 512x256 como os logos do jogo (caixa de 80% x 60% da imagem, como os do SHELL.TEX).
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
+Crowd control na cor do sopro: "fireColor" e os vertices do redemoinho ("#FF7A1E" e 80441B; _godzilla2000_ste_src/crowd_color.py no LIZARD0.NGP, depois do monster rig).
+Quadrado em quatro golpes (Jab, Jab, Kick, Hammer; sem o Kick2), jabs mais lentos e recuo maior.

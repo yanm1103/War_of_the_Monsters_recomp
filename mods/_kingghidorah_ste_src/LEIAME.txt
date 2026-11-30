@@ -5,6 +5,7 @@ decolar 30, bater asas 113/114, planar 110/111) e o resto do que o STE nao tem. 
 Corpo: tools/ste/export_dae.py <iso> Ghidorah.cmp <pasta> --name ghidorah_ste (.dae/.png aqui). Biped com tres pescocos (L, M, R:
 Neck1 a Neck5, Head, Jaw), asas na cadeia do braco (Clavicle, UpperArm, Forearm; a Hand nao tem pele) penduradas no Neck1 M, uma
 cauda de 13, dois dedos por pe.
+Olhos: uma submalha rigida de 8 vertices por cabeca, sem UV (texel 0,0, o dourado do fundo da textura; a cor do material e branca).
 Esqueleto: tools/rigmaps/ste_ghidorah.json. A asa do Raptros (bone33 ombro, bone32, bone31 pulso, bases dos dedos 30/29/28) move a
 asa; o pescoco dele (bone18, bone17, cabeca bone16) move os tres pescocos; os bracinhos dele nao movem nada. Mandibulas e dedos dos
 pes so se mexem nas animacoes do STE. Bocas na fenda entre focinho e mandibula de cada cabeca (o vertice mais a frente de cada uma
@@ -51,3 +52,5 @@ cabecas; "headBone"/"jawBone" da cabeca do meio) e portrait_compose.py; modkit.p
 Logo: mklogo.py logo.png C:\Windows\Fonts\impact.ttf (tipografico, dourado), provisorio ate haver uma arte do logo.
 Narrador: a fala "GHIDORAH INTRO" do locutor do STE; tools/ste/ste_sound.py <iso> godzilla_voice_e <pasta> --match "<NOME> INTRO" (o banco de voz do locutor do STE, godzilla_voice_e; o WAV fica aqui como narrator_ste.wav) + ffmpeg (corta o silencio do fim, 44100 Hz mono, 128k): narrator/ghidorah_ste.mp3.
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
+Agarrar (170, 185): o comeco do LIFT2HAND; o LIFT (171) comeca na pose em que ele chega. Sobram no STE, sem uso: NECK_THROW, TAIL_THROW e
+GRAPPLE_BITE (3,0 s). "burn": false no breathFx: o raio nao queima (o bafo do tipo do Raptros queima).

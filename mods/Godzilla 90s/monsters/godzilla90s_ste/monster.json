@@ -11,7 +11,7 @@
   "portrait": "portrait.png",
   "portraitTex": 3,
   "logo": "logo.png",
-  "fireColor": "#FFC840",
+  "fireColor": "#3A8BFF",
   "breathFx": {
     "scale": 1.0,
     "hide": [

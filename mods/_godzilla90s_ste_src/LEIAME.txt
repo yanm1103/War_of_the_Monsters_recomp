@@ -23,3 +23,5 @@ Golpes: as animacoes inteiras do STE nos ids 10-24 (PROFILES['Godzilla90s'] do s
 modkit.py monster stats ... (uma vez), depois tools/chr_moves.py moves.json disc/RST/LIZARD.CHR --ngp <pasta de trabalho>/LIZARD0.NGP
 --out <pasta de trabalho>/LIZARD.CHR e modkit.py pack "Godzilla 90s". Mapa no comentario do moves.json.
 Transicao entre golpes: moves.json tem "nextDelay" e "firstDelay" em 30 ms (o padrao de 60/96 ms do WotM tirava ate metade da janela de acerto dos jabs do STE: o jogo nao testa o acerto durante a transicao). Conferir pela aba Moves do kit.
+Crowd control na cor do sopro: "fireColor" e os vertices do redemoinho ("#3A8BFF" e 274C80; _godzilla2000_ste_src/crowd_color.py no LIZARD0.NGP, depois do monster rig).
+Quadrado em quatro golpes (Jab, Jab, Kick, Hammer; sem o Kick2), jabs mais lentos e recuo maior.

@@ -285,7 +285,7 @@
       }
     ]
   },
-  "fireColor": "#FFC840",
+  "fireColor": "#FF7A1E",
   "shotFx": {
     "scale": 1.0,
     "hideBody": true,
