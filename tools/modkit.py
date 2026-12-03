@@ -1440,7 +1440,8 @@ def model_import(disc, work, mods, mod, kind, tid, glb=None, what="mesh"):
             raise SystemExit("mesh import: %s: a new body. %s" % (why, (
                 "It goes in by rig import (Import character with animations... in the kit; modkit.py monster rig %s %s <the .glb>), on the "
                 "monster's skeleton as exported." % (mod, tid)) if kind == "monster" else (
-                "A skin only reshapes its monster's pieces; a new body is a custom monster (New monster..., then Import character with animations...).")))
+                "It goes in by rig import (Import character with animations... in the kit; modkit.py skin rig %s %s <the .glb>), on the "
+                "monster's skeleton as exported." % (mod, tid))))
         meshcheck.scan(glb, meshcheck.Report(), "mesh")
     rec["mesh" if what == "mesh" else "anims"] = glb
     for k in ("mesh", "anims"):
@@ -1504,6 +1505,15 @@ def owner_custom(mods, mod, kind, tid):
     return _json_obj(c["path"]) if c else None
 
 
+def model_owner(mods, mod, kind, tid):
+    """O que um corpo novo (rig, rigged) le do dono do modelo: o monster.json do custom (owner_custom) ou, na skin de um
+    monstro do jogo, {"base": <monstro>} (o especial e o resto sao os do tipo, como num custom sem "special")."""
+    data = owner_custom(mods, mod, kind, tid)
+    if data is None and kind == "skin":
+        data = {"base": str((list_skins(mods, mod).get(tid) or {}).get("monster", ""))}
+    return data
+
+
 def _rig_layers(data):
     """Ids que o especial do custom (seu monster.json) toca por cima da animacao principal (tools/ngpgraft.py LAYERS)."""
     import ngpgraft
@@ -1523,8 +1533,8 @@ def mesh_route(disc, mods, mod, kind, tid, glb):
 
 def mesh_check(disc, work, mods, mod, kind, tid, glb, front=None, scale=None, height=None):
     """Confere um .glb antes do import (tools/meshcheck.py), sem gravar nada: texturas, pesos, UV, lugar no esqueleto e o import
-    que o leva, rodado numa pasta temporaria. Skin de monstro do jogo: sempre o mesh import; modelo com esqueleto proprio: o rig
-    import; o resto (custom ou skin de custom), pelo que o .glb tem. .dae ou modelo baixado (.glb/.gltf sem a raiz "WotM" e
+    que o leva, rodado numa pasta temporaria. Modelo com esqueleto proprio: o rig import; o resto, pelo que o .glb tem (mesh
+    import ou rig import). .dae ou modelo baixado (.glb/.gltf sem a raiz "WotM" e
     sem acoes a<id>): o rigged import (rigged_check). Um .gltf vale como .glb. Devolve o Report."""
     import meshcheck
     rel, stem = mesh_target(mods, mod, kind, tid)
@@ -1534,21 +1544,12 @@ def mesh_check(disc, work, mods, mod, kind, tid, glb, front=None, scale=None, he
     src = disc_file(disc, stem + ".NGP")
     if not src or not disc_file(disc, stem + ".PTR"):
         raise SystemExit("mesh check: %s.NGP/.PTR are not on the disc" % stem)
-    owner = owner_custom(mods, mod, kind, tid)
+    owner = model_owner(mods, mod, kind, tid)
     if glb.lower().endswith(".dae") or _downloaded_glb(glb):   # only Import rigged model reads these
-        if owner is None:
-            raise SystemExit("mesh check: %s has a skeleton of its own, so it is a new body. A skin of a game monster takes "
-                             "the model of Export 3D model, edited (.glb or .gltf). A new body goes in a custom monster "
-                             "(New monster..., then Import rigged model)" % os.path.basename(glb))
         return rigged_check(disc, work, mods, mod, tid, glb, kind)
-    mode = ("rig" if (_json_obj(_blender_rec(work, rel)) or {}).get("rig") else "mesh" if owner is None else "auto")
-    opts = {}
-    if owner is not None:
-        opts = {"front": front, "scale": scale, "height": height, "layer_ids": _rig_layers(owner)}
-    rep = meshcheck.check(src, glb, mode, **opts)
-    if owner is None and any("a new body goes in by Import character" in t for _lv, t in rep.items):
-        print("a skin keeps its monster's skeleton: a new body is a custom monster (monster new, then Import character with animations)")
-    return rep
+    mode = "rig" if (_json_obj(_blender_rec(work, rel)) or {}).get("rig") else "auto"
+    opts = {"front": front, "scale": scale, "height": height, "layer_ids": _rig_layers(owner)}
+    return meshcheck.check(src, glb, mode, **opts)
 
 
 def _downloaded_glb(path):
@@ -1629,7 +1630,7 @@ def rigged_check(disc, work, mods, mod, cid, model, kind="monster"):
             rep.err("Import rigged model: %s" % e)
             return rep
         meshcheck.scan(out, rep, "rig")
-        meshcheck.check_rig(out, disc_file(disc, stem + ".NGP"), rep, layer_ids=_rig_layers(owner_custom(mods, mod, kind, cid)))
+        meshcheck.check_rig(out, disc_file(disc, stem + ".NGP"), rep, layer_ids=_rig_layers(model_owner(mods, mod, kind, cid)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ne, nw = rep.count("ERROR"), rep.count("WARNING")
@@ -1642,7 +1643,7 @@ def rigged_import(disc, work, mods, mod, cid, model, turn=None, page=False, size
     frente (page=True: a pagina 3D, tools/orientpage.py; turn: giros ja dados), faz o mapa de ossos (tools/automap.py; um
     <modelo>_rig_map.json ja na pasta, editado, vale no lugar dele), o retarget (tools/retarget.py) e o rig import.
     adjust=True: o mesmo modelo, frente e tamanho do ultimo import (rigged_record), com a pagina direto na etapa dos ossos.
-    kind "skin": o corpo de uma skin de custom (cid = id da skin)."""
+    kind "skin": o corpo de uma skin (cid = id da skin)."""
     import retarget
     rel, stem = mesh_target(mods, mod, kind, cid)
     if adjust:
@@ -1665,7 +1666,7 @@ def rigged_import(disc, work, mods, mod, cid, model, turn=None, page=False, size
             import tempfile
             import orientpage
             pv = orientpage.preview_glb(mdl, front, os.path.join(tempfile.gettempdir(), "wotm_orient_%s.glb" % cid))
-            data = owner_custom(mods, mod, kind, cid) or {}
+            data = model_owner(mods, mod, kind, cid) or {}
             bones = orientpage.Bones(src, mdl, front, size, cfg=retarget.load_map(mp) if os.path.isfile(mp) else None)
             info = {"base": str(data.get("base", "the base")).title(), "model": os.path.basename(model)}
             if adjust:   # straight to the bones, with the facing already given
@@ -1700,16 +1701,16 @@ def rig_import(disc, work, mods, mod, cid, glb, front=None, scale=None, height=N
     """Esqueleto proprio (tools/ngprig.py): o .glb com armature, malha, acoes a<id> e localizadores vira o corpo do custom sobre
     o traje base do disco (codigo, sombra, sons e o resto do tipo ficam). Grava .NGP/.PTR/.TEX/.RTX e os PNGs das texturas novas
     na pasta de trabalho do custom (o pack os leva) e liga "files". O mesh/anim import passam a recusar esse custom: o modelo e o
-    .glb do rig. kind "skin": o corpo de uma skin de custom (na pasta da skin). Devolve o resumo do ngprig."""
+    .glb do rig. kind "skin": o corpo de uma skin (de custom ou de monstro do jogo; na pasta da skin). Devolve o resumo do
+    ngprig."""
     import tempfile
     import ngpanim
     import ngpmesh
     import ngprig
     rel, stem = mesh_target(mods, mod, kind, cid)
-    data = owner_custom(mods, mod, kind, cid)
+    data = model_owner(mods, mod, kind, cid)
     if data is None:
-        raise SystemExit("rig import: skin %s is of a monster of the game; a body with a skeleton of its own is for a custom "
-                         "monster or a skin of one" % cid)
+        raise SystemExit("rig import: no monster.json for %s" % cid)
     glb = os.path.abspath(glb)
     if not os.path.isfile(glb):
         raise SystemExit("rig import: %s not found" % glb)
@@ -2143,7 +2144,7 @@ def main(argv):
         except (lvlprop.PropError, lvlprop.ngpmesh.MeshError, lvlprop.vifpkt.FormatError) as e:
             raise SystemExit("error: %s" % e)
         print("prop %s: %s" % (name, out))
-    elif args[0] == "skin" and len(args) >= 4 and args[1] in ("rig", "rigged"):   # the body of a skin of a custom monster
+    elif args[0] == "skin" and len(args) >= 4 and args[1] in ("rig", "rigged"):   # the body of a skin, with a skeleton of its own
         use = ("skin rig <mod> <id> <rig.glb>\nskin rigged <mod> <id> <model.glb|.gltf|.dae> [--turn x90,z180] [--page] [--size F]"
                "\nskin rigged <mod> <id> --adjust")
         w = work_of("skin " + args[1], args[2])
@@ -2170,7 +2171,7 @@ def main(argv):
                              "skin mesh export <mod> <id>\nskin mesh check <mod> <id> <model.glb>\n"
                              "skin mesh import <mod> <id> [edited.glb]\n"
                              "skin anim import <mod> <id> [edited.glb]\n"
-                             "skin rig <mod> <id> <rig.glb>   (a skin of a custom monster)\n"
+                             "skin rig <mod> <id> <rig.glb>   (a body of its own)\n"
                              "skin rigged <mod> <id> <model.glb|.gltf|.dae> [--turn x90,z180] [--page] [--size F] | --adjust")
         base = opts.get("base")
         if base is not None:

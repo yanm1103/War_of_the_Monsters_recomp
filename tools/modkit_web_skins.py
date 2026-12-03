@@ -249,7 +249,7 @@ class SkinsMixin:
         if glb:
             lines.append("Source files in the work folder (Build leaves them out): %s" % ", ".join(glb))
         out = {"lines": lines, "text": "; ".join(lines)}
-        if self.mod and (kind == "monster" or modkit.owner_custom(self.mods, self.mod, kind, tid) is not None):
+        if self.mod:
             r = modkit.rigged_record(self.work(), self.mods, self.mod, tid, kind)
             out["rigged"] = os.path.basename(r["model"]) if r else None
         return out
@@ -288,7 +288,7 @@ class SkinsMixin:
 
     def act_mesh_import(self, d):
         """{"kind", "tid", "path", "what": mesh|anims, "as_rig"?}: a mesh that is a new body answers {"route": "rig", "why"}
-        (a skin cannot take it; a custom can, with Import rig: as_rig)."""
+        (Import rig takes it: as_rig)."""
         kind, tid, p, what = d["kind"], d["tid"], d["path"], d.get("what", "mesh")
         disc, work, mods, mod = self.disc, self.work(), self.mods, self.mod
         if what == "mesh" and not d.get("as_rig"):

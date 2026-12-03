@@ -5,7 +5,9 @@ their labels (`bonelabels.py`).
   python tools/automap.py <source.glb> <model.dae|.glb|.gltf> <map.json> [--up y|z]
 
 The model's side comes from its joint names (`L_`, `_l`, `.L`, `Left`, `Bip01 L`), the hands and feet from names like hand,
-wrist, foot, ankle (fingers and toes left out), the head, jaw and tail from those words. The rest is the shape of the tree:
+wrist, foot, ankle (fingers and toes left out), the head, jaw and tail from those words. When the names say nothing (node_12,
+Bone.004), the shape says it instead (`shape_roles`: mirrored limbs off the middle line, the higher pair the arms; left is
++X). The rest is the shape of the tree:
 - an arm is the path from the hand up to where the two arms meet (the chest); its upper arm and forearm are the two longest
   consecutive segments of that path, the hand the joint at the end of the forearm, the clavicle the one before the upper
   arm; a leg the same from the foot (thigh, shin, foot); where the legs meet is the pelvis;
@@ -115,6 +117,11 @@ def model_roles(mdl):
 
     roles = {}
     ends = {(k, s): end(k, s) for k in ("arm", "leg") for s in ("L", "R")}
+    shape = None
+    if any(v is None for v in ends.values()):   # names that say nothing (node_12, Bone.004): the shape of the tree
+        shape = shape_roles(J, kids)
+        if shape:
+            ends = shape["ends"]
     miss = [("left" if s == "L" else "right") + " " + ("hand" if k == "arm" else "foot") for (k, s), v in ends.items() if v is None]
     if miss:
         raise MapError("no joint found for: %s (name them with hand/foot and a side, L_ or _l)" % ", ".join(miss))
@@ -171,6 +178,8 @@ def model_roles(mdl):
     roles["spine"] = list(reversed(up(chest)[1:up(chest).index(trunk)])) if trunk in up(chest)[1:] else []
     heads = [i for i, j in enumerate(J) if _has(j["name"], "head") and not FINGER.search(j["name"]) and chest in up(i)[1:]
              and side(j["name"]) is None]
+    if not heads and shape and shape.get("head") is not None and chest in up(shape["head"])[1:]:
+        heads = [shape["head"]]
     if heads:
         head = min(heads, key=depth)
         roles["head"] = head
@@ -193,7 +202,99 @@ def model_roles(mdl):
                 break
             chain.append(nxt[0])
         roles["tail"] = chain
+    elif shape and shape.get("tail"):
+        roles["tail"] = shape["tail"]
     return roles
+
+
+def shape_roles(J, kids):
+    """Limb ends, head and tail from the shape of the tree, for joints whose names say nothing. J's world is Z up and the
+    model faces -Y (retarget's Model), so its left is +X. A limb starts at a joint off the middle (|x| > 2% of the height)
+    whose parent is on it; the limbs pair up as mirror images (x of opposite sign, the same height); of two pairs, the higher
+    one is the arms. The end of an arm is the first joint where it splits (the fingers), else its last; of a leg, the last
+    joint of its longest path (a short toe at its end rides on the joint above). The head: going up the middle line from the
+    chest, the last joint that has children. The tail: a middle chain off the pelvis that does not lead to the chest and
+    stays below it. None when the tree has no two such pairs."""
+    P = [_pos(j["world"]) for j in J]
+    zs = [p[2] for p in P]
+    h = (max(zs) - min(zs)) or 1.0
+    mid = lambda i: abs(P[i][0]) <= 0.02 * h   # noqa: E731
+    roots = [i for i, j in enumerate(J) if j["parent"] is not None and mid(j["parent"]) and not mid(i)]
+    pairs = []
+    used = set()
+    for a in roots:
+        if a in used or P[a][0] <= 0:
+            continue
+        b = min((r for r in roots if r not in used and P[r][0] < 0), default=None,
+                key=lambda r: abs(P[r][0] + P[a][0]) + abs(P[r][1] - P[a][1]) + abs(P[r][2] - P[a][2]))
+        if b is None or abs(P[b][0] + P[a][0]) + abs(P[b][2] - P[a][2]) > 0.05 * h:
+            continue
+        used.update((a, b))
+        pairs.append((a, b))
+
+    def size(i):
+        return 1 + sum(size(c) for c in kids.get(i, []))
+
+    def reach(i):   # the longest path below i (joint count), and its last joint
+        best = (0, i)
+        for c in kids.get(i, []):
+            n, e = reach(c)
+            best = max(best, (n + 1, e))
+        return best
+
+    def down(i):   # how far the limb goes below where it starts
+        return P[i][2] - P[reach(i)[1]][2]
+    pairs = [p for p in pairs if size(p[0]) >= 3 and size(p[1]) >= 3]
+    if len(pairs) < 2:
+        return None
+    legs = max(pairs, key=lambda p: down(p[0]) - P[p[0]][2])   # goes the lowest from the lowest start
+    arms = max((p for p in pairs if p != legs), key=lambda p: size(p[0]) + size(p[1]))
+
+    def hand(i):
+        while len(kids.get(i, [])) == 1:
+            i = kids[i][0]
+        return i
+
+    ends = {("arm", "L"): hand(arms[0]), ("arm", "R"): hand(arms[1]),
+            ("leg", "L"): reach(legs[0])[1], ("leg", "R"): reach(legs[1])[1]}
+    for s, i in (("L", 0), ("R", 1)):   # a foot that ends in a short toe: the joint above the toe
+        e = ends[("leg", s)]
+        p = J[e]["parent"]
+        if p is not None and J[p]["parent"] is not None and \
+                math.dist(P[e], P[p]) < 0.5 * math.dist(P[p], P[J[p]["parent"]]) and P[e][2] - P[p][2] > -0.02 * h:
+            ends[("leg", s)] = p
+    out = {"ends": ends}
+
+    def above(i):
+        out_ = []
+        while i is not None:
+            out_.append(i)
+            i = J[i]["parent"]
+        return out_
+    chest = next((x for x in above(arms[0]) if x in above(arms[1])), None)
+    pelvis = next((x for x in above(legs[0]) if x in above(legs[1])), None)
+    if chest is not None:   # head: down the middle from the chest, the highest joint that has children
+        i, head = chest, None
+        while True:
+            nxt = [c for c in kids.get(i, []) if mid(c) and P[c][2] >= P[chest][2]]
+            if not nxt:
+                break
+            i = max(nxt, key=size)
+            if kids.get(i):
+                head = i
+        out["head"] = head
+    if pelvis is not None:
+        side_chains = [c for c in kids.get(pelvis, []) if mid(c) and (chest is None or c not in above(chest))]
+        best = []
+        for c in side_chains:
+            chain = [c]
+            while len(kids.get(chain[-1], [])) == 1 and mid(kids[chain[-1]][0]):
+                chain.append(kids[chain[-1]][0])
+            if len(chain) >= 2 and P[chain[-1]][2] < P[chest if chest is not None else pelvis][2] and len(chain) > len(best):
+                best = chain
+        if best:
+            out["tail"] = best
+    return out
 
 
 def base_roles(src_path):

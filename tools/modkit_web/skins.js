@@ -208,9 +208,9 @@ async function skinPanel(g, body, label) {
       kit.run('skin_copy_model', { sid });
     }));
   }
-  const mb = meshBlocks('skin', sid, !!p.custom);
+  const mb = meshBlocks('skin', sid);
   tModel.append(currentModel(p.mesh), mb.check);
-  if (p.custom) {   // a skin of a custom monster can have a body of its own, as the custom can
+  {   // a skin can have a body of its own, as a custom can
     const rigged = [button('Import rigged model...', async () => {
       const f = await kit.pick('file', 'Model with a skeleton for skin ' + sid, '', [['Rigged model', ['*.glb', '*.gltf', '*.dae', '*.GLB', '*.GLTF', '*.DAE']]]);
       if (f) mb.run('rigged', { kind: 'skin', cid: sid, path: f });
@@ -225,13 +225,13 @@ async function skinPanel(g, body, label) {
       mb.blender,
       block('Import an entirely new character',
         'A .glb or .gltf with its own armature, a weighted mesh and actions named by animation id (e.g. a090 = idle), for this skin ' +
-        'only. The fight data stays the custom monster\'s.',
+        'only. The fight data stays ' + (p.custom ? 'the custom monster\'s.' : 'the monster\'s.'),
         [button('Import character with animations...', async () => {
           const start = (await kit.api('do/rig_start', { kind: 'skin', cid: sid })).path;
           const f = await kit.pick('file', 'Character of skin ' + sid + ': .glb or .gltf with armature, mesh and actions', start, [['glTF', ['*.glb', '*.gltf', '*.GLB', '*.GLTF']]]);
           if (f) mb.run('rig_import', { kind: 'skin', cid: sid, path: f });
         })]));
-  } else tModel.append(mb.blender);
+  }
 }
 
 export function initSkins() {

@@ -118,7 +118,7 @@ base costume then gives only the sounds and what the folder lacks. In the list, 
 at the top (its name, "Skin for <monster>" and its portrait: the portrait texture in its folder, else the base costume's; the 3D view shows the skin's own model when it has one); when selected, the preview becomes the properties panel (Name, *Base costume* (the disc costume the skin is made on, which gives whatever its folder lacks and its sounds; a custom's skin has a last choice, "As <custom>", with the custom's portrait: no `base` in `skin.json`, the custom's own costume), CPUs may pick;
 every change rewrites `skin.json` at once. A skin of a custom monster that has a 3D model of its own, without one itself (a skin made before, or by
 hand), shows the base type's disc costume in the game: the panel says so with **Copy <custom>'s model** (`modkit.skin_copy_model`: the
-custom's model in its place, its old PNGs out), and **Check mods** warns. The *3D model* tab with what the skin uses now, **Check model...**, **Export 3D model**, **Import mesh...** and **Import animations...** (see "Mesh and animations from a 3D editor" below), and for a skin of a custom monster also **Import rigged model...** / **Adjust bones...** and **Import character with animations...**, which give only that skin a new body (`modkit.py skin rigged|rig <mod> <id> ...`)). Right click on the group: **Duplicate skin...** (copies the skin in the mod and in the work folder with the new
+custom's model in its place, its old PNGs out), and **Check mods** warns. The *3D model* tab with what the skin uses now, **Check model...**, **Export 3D model**, **Import mesh...** and **Import animations...** (see "Mesh and animations from a 3D editor" below), and also **Import rigged model...** / **Adjust bones...** and **Import character with animations...**, which give only that skin a new body (a skin of a game monster as well as of a custom: the fight data stays the monster's) (`modkit.py skin rigged|rig <mod> <id> ...`)). Right click on the group: **Duplicate skin...** (copies the skin in the mod and in the work folder with the new
 id) and **Delete skin**. With a playable monster costume group selected (e.g. "MON/SHOGUN3"), **Turn into skin...** (under its 3D view,
 in the header and on right click) creates the skin with that monster and costume and moves the group's PNGs to its folder, so the original costume stays untouched in Build; if the mod already has
 those PNGs packed in `MON/`, the window warns and offers to delete them.
@@ -210,14 +210,14 @@ custom monster...**, which moves the group's PNGs to the new monster.
 
 **A new body: which way.** The kit takes a mesh that is already weighted; it does not paint weights. Run **Check model...** on
 the file first: it names the import that takes it and lists what would go wrong. Then:
-- *a model downloaded with its own skeleton and weights* (`.glb`, `.gltf`, `.dae`): a custom monster, **Import rigged model...**;
-  it keeps the model's skeleton and gives it the base type's animations;
+- *a model downloaded with its own skeleton and weights* (`.glb`, `.gltf`, `.dae`): **Import rigged model...** (a custom or a
+  skin); it keeps the model's skeleton and gives it the base type's animations;
 - *a mesh you weight yourself in Blender, on the monster's own bones*: **Export 3D model**, weight the new mesh to the named
   bones (`L_Hand_bone1`, ...), then **Import mesh...**; on a custom monster a new body goes on through **Import character with
   animations...**, which the kit offers;
 - *the monster's own pieces reshaped, or its animations edited*: **Export 3D model**, **Import mesh...** and **Import
   animations...** (a skin or a custom);
-- *a skeleton and animations made from scratch*: **Import character with animations...** (a custom, or a skin of one).
+- *a skeleton and animations made from scratch*: **Import character with animations...** (a custom or a skin).
 
 **Mesh and animations from a 3D editor.** A skin or a custom monster can have its own mesh and its own versions of the base type's
 animations, on the base type's skeleton:
@@ -245,10 +245,10 @@ back at 1.0. The import refuses a mesh whose object uses two palette blocks, and
 
 **Import mesh...** reshapes the pieces the costume has: each `obj_<address>` mesh follows only the bones of its piece's palette
 (most monsters are a few skinned pieces plus rigid parts on bones). A new body, weighted freely on the exported skeleton, is
-something else: a skinned mesh with another name, or a piece weighted to bones outside its palette. On a custom monster, **Import
+something else: a skinned mesh with another name, or a piece weighted to bones outside its palette. **Import
 mesh...** says so and offers to import the same `.glb` with **Import character with animations...** on the skeleton as exported, with its actions and its
-own images as textures (`modkit.py ... mesh import` names the `monster rig` command); from then on that `.glb` is the monster's
-rig. A skin keeps its monster's pieces, so a new body there means a custom monster.
+own images as textures (`modkit.py ... mesh import` names the `monster rig` or `skin rig` command); from then on that `.glb` is
+the monster's (or the skin's) rig.
 
 Animations: only the actions that differ from the game's are rewritten; the log lists each one (`a090: rebuilt, 161 -> 161 frames,
 1 transforms moved, 127 curves (1 new)`), and the others stay byte for byte. A transform that moved gets new curves (linear,
@@ -304,8 +304,7 @@ takes the file (**Import mesh...** when every skinned mesh is named after a piec
 character with animations...** otherwise, and always for a model that already has its own skeleton) and then runs that import into a
 scratch folder, so its refusals show up here. Every import that takes a `.glb` takes a `.gltf` the same way. A `.dae`, or a
 `.glb`/`.gltf` with a skeleton that did not come from the kit (no "WotM" root) and has none of the game's actions (`a<id>`), is a
-downloaded model: a skin of a game monster refuses it (a new body is a custom monster); for a custom monster or a skin of one it is
-checked for **Import rigged model...**: its bones are fitted to the base's in a scratch folder (with the bone map already in the
+downloaded model, checked for **Import rigged model...**: its bones are fitted to the base's in a scratch folder (with the bone map already in the
 work folder, or the automatic one, and the facing the file states) and the result goes through the same checks. While it runs, a
 moving bar shows under the button; at the end a note next to it says OK, or how many errors and warnings (the lines are in
 Messages). Besides those, it looks at:
@@ -318,7 +317,7 @@ Messages). Besides those, it looks at:
   armature is an error, which the imports themselves do not catch.
 **Import mesh...** and **Import character with animations...** print the same file, texture and mesh lines before they start.
 
-**Import rigged model...** (custom monsters) takes a downloaded model that already has a skeleton and weights (`.glb`,
+**Import rigged model...** (custom monsters and skins) takes a downloaded model that already has a skeleton and weights (`.glb`,
 `.gltf` or `.dae`) and gives it the base type's animations, in one go (`modkit.py monster rigged <mod> <id> <model> [--page]
 [--turn x90,z180] [--size F]`):
 1. a page opens over the kit (from the command line, in a browser tab) with the model next to the base monster, both standing in the game's axes, already turned the
@@ -357,7 +356,7 @@ imports the same model again with the changes. The steps below are the same by h
 `LIZARD0.glb`), write a bone map (which model joint follows which base bone, the base bone by its full name, its label such as
 `L_Hand` or its `bone<N>`; `tools/rigmaps/biped_togera.json` covers the 3ds Max Biped, `Bip01_*`, on Togera) and run
 `python tools/retarget.py LIZARD0.glb model.glb map.json rig.glb`; then **Import character with animations...** with `rig.glb`. With `auto` in place
-of `map.json` the kit makes the map from the two skeletons (sides and hands/feet from the joint names, the rest from the shape
+of `map.json` the kit makes the map from the two skeletons (sides and hands/feet from the joint names, or from the shape when the names say nothing, the rest from the shape
 of the tree; `tools/automap.py`) and writes it next to `rig.glb` as `rig_map.json`, to edit and pass back. The model's up axis
 comes from the file (`--up y|z` when it lies down) and a Y-up model faces -Y once stood up (`--front +y` turns it around). The map can
 start from another one (`{"extends": "biped_togera.json", ...}`) and change only the tail, add a `mouth` locator where the

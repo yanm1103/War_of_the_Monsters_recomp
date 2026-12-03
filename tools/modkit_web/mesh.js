@@ -16,7 +16,7 @@ export function currentModel(mesh) {
   return box;
 }
 
-export function meshBlocks(kind, tid, custom = kind === 'monster') {   // custom: a custom monster or a skin of one
+export function meshBlocks(kind, tid) {
   const key = (kind === 'skin' ? 'skins/' : 'monsters/') + tid;
   const run = async (action, body) => { kit.workFocus = [key]; const r = await kit.run(action, body); return r; };
   const imp = what => async () => {
@@ -25,10 +25,6 @@ export function meshBlocks(kind, tid, custom = kind === 'monster') {   // custom
     if (!p) return;
     const r = await run('mesh_import', { kind, tid, path: p, what });
     if (r.route === 'rig') {
-      if (!custom) {
-        await kit.dialog({ title: 'Import mesh', text: r.why + ': a new body.\n\nA skin only reshapes its monster\'s pieces. A new body is a custom monster: New monster..., then Import character with animations... there.', okText: 'OK' });
-        return;
-      }
       if (await kit.confirm('Import mesh', r.why + ': a new body, which Import mesh does not take.\n\nImport it as an entirely new character, on the monster\'s skeleton? From then on this .glb is ' + tid + '\'s model: edit it and import it again the same way.', 'Import character'))
         run('mesh_import', { kind, tid, path: p, what, as_rig: true });
     }
@@ -44,7 +40,7 @@ export function meshBlocks(kind, tid, custom = kind === 'monster') {   // custom
   const check = block('Check your model before importing it',
     'Use this before replacing the current model. It reads your file and changes nothing: the Messages box says which of the ' +
     'imports below can take it and lists what would go wrong (e.g. missing textures, meshes without weights, a model in other ' +
-    'units or away from its bones).' + (custom ? ' Formats: .glb, .gltf or .dae.' : ' A skin takes the model of Export 3D model, edited (.glb or .gltf).'),
+    'units or away from its bones). Formats: .glb, .gltf or .dae.',
     [checkBtn]);
   // while it runs: a moving bar under the buttons; at the end, a note next to the button (OK, or how many errors / warnings;
   // the lines are in Messages)
