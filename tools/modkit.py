@@ -1138,6 +1138,75 @@ def monster_portrait(disc, work, mods, mod, cid, png):
         print("WARNING: the HUD portrait is 2:1 (128x64); %dx%d will look stretched" % (w, h))
 
 
+def skin_costume(mods, mod, sid):
+    """(PREFIXO, traje do disco) de que a skin e feita: o "base" do skin.json; numa skin de custom sem "base", o costume do
+    custom. (None, 0) quando o monstro nao e conhecido."""
+    data = list_skins(mods, mod).get(sid) or {}
+    mkey = str(data.get("monster", "")).lower()
+    game = game_monster(mkey)
+    custom = None if game else find_customs(mods).get(mkey)
+    prefix = MONSTERS[game] if game else (custom["prefix"] if custom else None)
+    base = data.get("base")
+    co = base if isinstance(base, int) else (custom["costume"] if custom else 0)
+    return prefix, co
+
+
+def skin_portrait(disc, work, mods, mod, sid, png):
+    """Retrato do HUD de uma skin: o PNG vira a textura do retrato (<prefixo><traje>_rtx_tNNNN.png, o texId do retrato no .RTX
+    do traje do disco) na pasta de trabalho da skin, como um PNG editado (o pack o leva)."""
+    if png_size(png) is None:
+        raise SystemExit("portrait: %s is not a PNG" % png)
+    prefix, co = skin_costume(mods, mod, sid)
+    tid = portrait_tex(disc, prefix, co) if prefix else None
+    if tid is None:
+        raise SystemExit("portrait: could not find the portrait texture in MON/%s%d.RTX" % (prefix, co))
+    rel = "skins/%s/%s%d_rtx_t%04d.png" % (sid, prefix.lower(), co, tid)
+    dst = os.path.join(work, *rel.split("/"))
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.abspath(dst) != os.path.abspath(png) and not fit_ratio(png, dst, (128, 64)):
+        shutil.copyfile(png, dst)
+    st = load_state(work)
+    st["files"].setdefault(rel, {})["sha1"] = ""   # editado: o pack o leva
+    save_state(work, st)
+    w, h = png_size(png)
+    print("portrait of skin %s: %dx%d%s, texture %d of %s%d.RTX; Build mod sends it to the mod" % (
+        sid, w, h, "" if w == 2 * h else ", stretched to %dx%d (2:1)" % png_size(dst), tid, prefix, co))
+
+
+def skin_logo(work, mods, mod, sid, png):
+    """Logo do nome de uma skin ("logo" do skin.json; na selecao e na lista de saves, no lugar do logo do monstro): copia o PNG
+    para skins/<id>/logo.png (no mod e na pasta de trabalho), esticado ate 2:1 se precisar; png None tira o logo."""
+    data = list_skins(mods, mod).get(sid)
+    if data is None:
+        raise SystemExit("logo: no skin.json in %s" % skin_dir(mods, mod, sid))
+    st = load_state(work)
+    rel = "skins/%s/logo.png" % sid
+    dsts = [os.path.join(skin_dir(mods, mod, sid), "logo.png"), os.path.join(work, *rel.split("/"))]
+    if png is None:
+        data.pop("logo", None)
+        for f in dsts:
+            if os.path.isfile(f):
+                os.remove(f)
+        st["files"].pop(rel, None)
+        save_state(work, st)
+        write_skin_json(mods, mod, sid, data)
+        print("logo of skin %s removed (the monster's logo)" % sid)
+        return
+    if png_size(png) is None:
+        raise SystemExit("logo: %s is not a PNG" % png)
+    for dst in dsts:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.abspath(dst) != os.path.abspath(png) and not fit_ratio(png, dst, (256, 128)):
+            shutil.copyfile(png, dst)
+    st["files"][rel] = {"sha1": sha1(dsts[1])}
+    save_state(work, st)
+    data["logo"] = "logo.png"
+    write_skin_json(mods, mod, sid, data)
+    w, h = png_size(png)
+    print("logo of skin %s: %dx%d%s (shown in the select screen and the save list)" % (
+        sid, w, h, "" if w == 2 * h else ", stretched to %dx%d (2:1)" % png_size(dsts[0])))
+
+
 def monster_logo(work, mods, mod, cid, png):
     """Logo do nome do custom ("logo" do monster.json): copia o PNG para monsters/<id>/logo.png (no mod e na pasta de trabalho),
     esticado ate 2:1 se precisar (os do jogo sao 256x128); png None tira o logo (volta o nome em texto)."""

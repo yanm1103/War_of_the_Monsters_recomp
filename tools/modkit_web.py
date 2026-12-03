@@ -433,6 +433,8 @@ def make_handler(kit, page_dir, vendor_dir, server_ref):
                     f = f if f and os.path.isfile(f) else None
                     if f and q.get("part"):
                         f = kit.portrait_part(f, q["part"])
+                elif q.get("sid"):   # a skin's name logo
+                    f = kit.skin_logo_of(q["sid"])
                 else:
                     cid = q.get("cid", "")
                     f = (kit.logo_of(cid) if q.get("logo") else kit.portrait_of(cid)) if cid else None

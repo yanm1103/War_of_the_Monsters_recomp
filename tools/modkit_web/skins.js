@@ -7,6 +7,7 @@ import { pic } from './disc.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const IMG = [['Images', ['*.png', '*.jpg', '*.jpeg', '*.bmp', '*.tga', '*.gif', '*.tif', '*.tiff', '*.webp']]];
 
 // radio buttons 0..3 with each costume's portrait (only the ones the disc has, or enabled); extra: [text, value, picture url]
 // at the end
@@ -200,6 +201,27 @@ async function skinPanel(g, body, label) {
       savedBase = radios.value();
       return null;
     })));
+  // HUD portrait (the portrait texture of the skin's folder) and name logo ("logo" of skin.json), as a custom monster has
+  const runSkin = (action, b) => { kit.workFocus = ['skins/' + sid]; return kit.run(action, b); };
+  const hud = el('div', 'inline');
+  if (p.portrait_pic) { const im = el('img', 'hud'); im.src = p.portrait_pic; hud.appendChild(im); }
+  else hud.appendChild(el('span', 'dim', "the base costume's"));
+  hud.appendChild(button('Set...', async () => {
+    const f = await kit.pick('file', 'HUD portrait of ' + sid + ' (2:1, e.g. 128x64 or 512x256)', '', IMG);
+    if (f) runSkin('skin_portrait', { sid, path: f });
+  }));
+  const logo = el('div', 'inline');
+  if (p.logo_ok) { const im = el('img', 'hud logo'); im.src = 'api/hud?logo=1&sid=' + encodeURIComponent(sid) + '&t=' + Date.now(); logo.appendChild(im); }
+  else logo.appendChild(el('span', 'dim', p.custom ? "none: the custom monster's" : "none: the monster's"));
+  logo.appendChild(button('Set...', async () => {
+    const f = await kit.pick('file', 'Name logo of ' + sid + ' (2:1, e.g. 256x128 or 512x256; transparent around the letters)', '', IMG);
+    if (f) runSkin('skin_logo', { sid, path: f });
+  }));
+  if (p.logo_ok) logo.appendChild(button('Remove', () => runSkin('skin_logo', { sid, remove: true })));
+  const logoRow = row('Name logo', logo);
+  logoRow.title = 'The name drawn as a picture, shown under the model in the select screen and in the save list in place of the ' +
+    'monster\'s logo when this skin is chosen.';
+  tSet.append(row('HUD portrait', hud), logoRow);
   if (p.custom && p.custom_model && !p.own_model) {   // a custom with a model of its own, a skin without: the game shows the base's
     tSet.prepend(el('div', 'warnbox', 'This skin has no 3D model of its own, so in the game it shows the base type\'s disc ' +
       'costume, not ' + (p.custom_name || 'the custom monster') + '. Copy its model to start from it (the skin\'s PNGs are replaced).'));

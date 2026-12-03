@@ -155,6 +155,49 @@ class SkinsMixin:
         self.say("Deleted %d file(s) of %s from %s/%s\n" % (n, stem.upper(), self.mod, dd))
         return {"ok": True}
 
+    def skin_logo_of(self, sid):
+        """GET /api/hud?sid=&logo=1: the skin's name logo ("logo" of skin.json, in its folder or at the mod's root)."""
+        lg = (self.skin_data(sid) or {}).get("logo")
+        if not isinstance(lg, str) or not lg:
+            return None
+        for p in (os.path.join(modkit.skin_dir(self.mods, self.mod, sid), lg), os.path.join(self.mods, self.mod, lg)):
+            if os.path.isfile(p):
+                return p
+        return None
+
+    def _image_png(self, path, name):
+        """path as a PNG (another image format converted in a temporary folder), or {"error"}."""
+        if path.lower().endswith(".png"):
+            return path
+        try:
+            from PIL import Image
+            out = os.path.join(tempfile.mkdtemp(prefix="wotm_img_"), name)
+            Image.open(path).convert("RGBA").save(out)
+            return out
+        except Exception as ex:  # noqa: BLE001
+            return {"error": "Could not open %s: %s" % (path, ex)}
+
+    def act_skin_logo(self, d):
+        """{"sid", "path"}: the skin's name logo; {"sid", "remove": true} takes it away (the monster's logo again)."""
+        sid = d["sid"]
+        work, mods, mod = self.work(), self.mods, self.mod
+        if d.get("remove"):
+            return {"ok": self.run_fn("Removing the logo of %s..." % sid, lambda: modkit.skin_logo(work, mods, mod, sid, None))}
+        src = self._image_png(d["path"], "logo.png")
+        if isinstance(src, dict):
+            return src
+        return {"ok": self.run_fn("Setting the logo of %s..." % sid, lambda: modkit.skin_logo(work, mods, mod, sid, src))}
+
+    def act_skin_portrait(self, d):
+        """{"sid", "path"}: the skin's HUD portrait (the portrait texture of its folder)."""
+        sid = d["sid"]
+        src = self._image_png(d["path"], "portrait.png")
+        if isinstance(src, dict):
+            return src
+        disc, work, mods, mod = self.disc, self.work(), self.mods, self.mod
+        return {"ok": self.run_fn("Setting the HUD portrait of %s..." % sid,
+                                  lambda: modkit.skin_portrait(disc, work, mods, mod, sid, src))}
+
     def act_skin_props(self, d):
         """The skin's panel: {"sid", "data", "kind", "prefix", "costumes", "custom_costume", "mesh"}."""
         sid = d["sid"]
@@ -178,6 +221,8 @@ class SkinsMixin:
                 "custom_model": bool(custom and modkit._custom_model_dir(self.work(), self.mods, self.mod, custom)),
                 "costumes": self.costumes_of(prefix) if prefix else [0, 1, 2, 3],
                 "custom_costume": custom["costume"] if custom else None,
+                "logo_ok": bool(self.skin_logo_of(sid)),
+                "portrait_pic": self.folder_portrait("skins/" + sid, *modkit.skin_costume(self.mods, self.mod, sid)),
                 "mesh": self.mesh_status("skin", sid, os.path.join(self.work(), "skins", sid))}
 
     def act_skin_save(self, d):

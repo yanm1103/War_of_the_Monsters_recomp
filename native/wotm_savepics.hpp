@@ -25,13 +25,13 @@
 
 namespace wotm::savepics {
 
-enum Kind : uint8_t { kLevel = 0, kLogo = 1, kMonster = 2, kCustomLogo = 3 };
+enum Kind : uint8_t { kLevel = 0, kLogo = 1, kMonster = 2, kCustomLogo = 3, kSkinLogo = 4 };
 
 // Em coordenadas da tela do jogo (640 x 224, a faixa 4:3 da janela)
 struct Pic {
     Kind kind;
     uint32_t id;   // fase (kLevels do wotm_save.inc), monstro (sel >> 5), em kMonster monstro | traje << 8, em kCustomLogo o
-                   // indice do custom em Registry::customs()
+                   // indice do custom em Registry::customs(), em kSkinLogo o da skin em Registry::skins()
     float x0, y0, x1, y1;
     uint8_t a;     // 255 = opaco
 };
@@ -149,6 +149,10 @@ inline const Texture2D *customLogo(const std::filesystem::path &p) {
 inline const Texture2D *customLogo(uint32_t index) {
     const std::vector<mods::Custom> &cs = mods::Registry::get().customs();
     return index < cs.size() ? customLogo(cs[index].logo) : nullptr;
+}
+inline const Texture2D *skinLogo(uint32_t index) {
+    const std::vector<mods::Skin> &ks = mods::Registry::get().skins();
+    return index < ks.size() ? customLogo(ks[index].logo) : nullptr;
 }
 
 // ---- leitura do disco (thread da janela) ----
@@ -279,6 +283,8 @@ public:
                     if (kLevelPics[i].level == p.id) t = &level_[i];
             } else if (p.kind == kCustomLogo) {
                 t = customLogo(p.id);
+            } else if (p.kind == kSkinLogo) {
+                t = skinLogo(p.id);
             } else {
                 for (size_t i = 0; i < std::size(kLogoPics); ++i)
                     if (kLogoPics[i].monster == p.id) t = &logo_[i];

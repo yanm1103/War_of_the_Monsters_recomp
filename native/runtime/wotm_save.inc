@@ -1090,7 +1090,12 @@ namespace wotm_save
             // um custom: o "logo" dele ou o nome em texto (nunca o logo do tipo base)
             const wotm::mods::Custom *cu = customOfCostume(mon, show->costume);
             const std::vector<wotm::mods::Custom> &cs = wotm::mods::Registry::get().customs();
-            if (cu && !cu->logo.empty())
+            const std::vector<wotm::mods::Skin> &ks = wotm::mods::Registry::get().skins();
+            const wotm::mods::Skin *sk = show->costume >= 4 ? wotm::mods::Registry::get().skinByIndex(static_cast<int>(mon), show->costume) : nullptr;
+            if (sk && !sk->logo.empty())   // o "logo" da skin vence o do custom e o do monstro
+                pics.push_back({wotm::savepics::kSkinLogo, static_cast<uint32_t>(sk - ks.data()), kLeftCenter - lw * 0.5f, ly0,
+                                kLeftCenter + lw * 0.5f, ly0 + lh, a});
+            else if (cu && !cu->logo.empty())
                 pics.push_back({wotm::savepics::kCustomLogo, static_cast<uint32_t>(cu - cs.data()), kLeftCenter - lw * 0.5f, ly0,
                                 kLeftCenter + lw * 0.5f, ly0 + lh, a});
             else if (!cu && wotm::savepics::hasLogo(mon))

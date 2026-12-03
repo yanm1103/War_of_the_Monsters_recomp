@@ -231,6 +231,7 @@ struct Skin {
     int base = 0;               // traje do disco que da o que falta (e os sons do traje)
     bool ai = false;            // as IAs sorteadas podem usar
     std::string narrator;       // narrator/<nome>.mp3 ao confirmar a skin (vazio = o do custom ou o do tipo)
+    std::filesystem::path logo; // "logo": PNG 2:1 do nome, na selecao no lugar do logo do monstro (vazio = o do monstro)
     uint32_t fireColor = 0;     // "fireColor": cor do fogo (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
     uint32_t shotColor = 0;     // "shotColor": cor do tiro padrao (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
     int index = 0;             // traje no jogo (4..99), so nesta execucao
@@ -653,7 +654,7 @@ private:
         return {};
     }
 
-    // mods/<mod>/skins/<pasta>/skin.json (MODS.md, "Skins"): {"monster", "id", "name", "base", "ai", "narrator"}. Cada skin vira o traje
+    // mods/<mod>/skins/<pasta>/skin.json (MODS.md, "Skins"): {"monster", "id", "name", "base", "ai", "narrator", "logo"}. Cada skin vira o traje
     // <PREFIXO><n> (n = 4, 5, ... por monstro, na ordem mod/id; so nesta execucao: o save guarda "monstro/id"). O que a pasta traz
     // (.NGP+.PTR, .TEX, .RTX, PNGs) e dela; o que falta e o arquivo do traje base (m_alias).
     void scanSkins(const std::vector<std::filesystem::path> &mods) {
@@ -716,6 +717,15 @@ private:
                 const json::Value *ai = v.get("ai");
                 k.ai = ai && ai->asBool(false);
                 if (const json::Value *na = v.get("narrator"); na && na->type == json::Value::Str) k.narrator = lower(na->s);
+                // "logo": PNG 2:1 com o nome desenhado, na pasta da skin ou na raiz do mod (como o "logo" do custom)
+                if (const json::Value *lo = v.get("logo"); lo && lo->type == json::Value::Str && !lo->s.empty()) {
+                    fs::path p = s / fs::u8path(lo->s);
+                    if (!fs::is_regular_file(p, ec)) p = m / fs::u8path(lo->s);
+                    if (fs::is_regular_file(p, ec))
+                        k.logo = p;
+                    else
+                        std::fprintf(stderr, "[mods] skin %s: \"logo\" %s nao achado\n", where.c_str(), lo->s.c_str());
+                }
                 k.fireColor = color(v, "fireColor", "skin " + where);
                 k.shotColor = color(v, "shotColor", "skin " + where);
                 k.mod = m.filename().string();
@@ -787,7 +797,8 @@ private:
                 } else
                     m_alias[rel] = "MON/" + k.prefix + std::to_string(k.base) + "." + ext;
             }
-            for (const fs::path &p : pngs) m_skinPngs.push_back(SkinPng{stem, p, k.mod, k.monsterName + "/" + k.id + "/" + p.filename().string()});
+            for (const fs::path &p : pngs)   // o logo da skin nao e textura
+                if (k.logo.empty() || !fs::equivalent(p, k.logo, ec)) m_skinPngs.push_back(SkinPng{stem, p, k.mod, k.monsterName + "/" + k.id + "/" + p.filename().string()});
             std::fprintf(stderr, "[mods] skin %s/%s (\"%s\", %s) = traje %d (%s); base %d%s%s, %zu png\n", k.monsterName.c_str(), k.id.c_str(),
                          k.name.c_str(), k.mod.c_str(), k.index, stem.c_str(), k.base, brought.empty() ? "" : "; da pasta: ", brought.c_str(), pngs.size());
             kept.push_back(k);

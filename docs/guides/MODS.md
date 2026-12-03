@@ -115,7 +115,7 @@ custom the default is the `costume` of `monster.json`), *Name*, *Id* (derived fr
 a 3D model of its own starts as a copy of that model instead (its `.NGP`, `.PTR`, `.TEX`, `.RTX`, PNGs and bone maps, named after the
 skin's base costume, all marked edited, and its `.blender.json`, so Export 3D model and Adjust bones go on from the same files); the
 base costume then gives only the sounds and what the folder lacks. In the list, the skin is its own group
-at the top (its name, "Skin for <monster>" and its portrait: the portrait texture in its folder, else the base costume's; the 3D view shows the skin's own model when it has one); when selected, the preview becomes the properties panel (Name, *Base costume* (the disc costume the skin is made on, which gives whatever its folder lacks and its sounds; a custom's skin has a last choice, "As <custom>", with the custom's portrait: no `base` in `skin.json`, the custom's own costume), CPUs may pick;
+at the top (its name, "Skin for <monster>" and its portrait: the portrait texture in its folder, else the base costume's; the 3D view shows the skin's own model when it has one); when selected, the preview becomes the properties panel (Name, *Base costume* (the disc costume the skin is made on, which gives whatever its folder lacks and its sounds; a custom's skin has a last choice, "As <custom>", with the custom's portrait: no `base` in `skin.json`, the custom's own costume), CPUs may pick, *HUD portrait* and *Name logo* (**Set...**, as a custom monster's; the logo goes in `skin.json`);
 every change rewrites `skin.json` at once. A skin of a custom monster that has a 3D model of its own, without one itself (a skin made before, or by
 hand), shows the base type's disc costume in the game: the panel says so with **Copy <custom>'s model** (`modkit.skin_copy_model`: the
 custom's model in its place, its old PNGs out), and **Check mods** warns. The *3D model* tab with what the skin uses now, **Check model...**, **Export 3D model**, **Import mesh...** and **Import animations...** (see "Mesh and animations from a 3D editor" below), and also **Import rigged model...** / **Adjust bones...** and **Import character with animations...**, which give only that skin a new body (a skin of a game monster as well as of a custom: the fight data stays the monster's) (`modkit.py skin rigged|rig <mod> <id> ...`)). Right click on the group: **Duplicate skin...** (copies the skin in the mod and in the work folder with the new
@@ -468,7 +468,12 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
   `ai`: whether drawn AIs can use it (default no). `narrator`: `narrator/<nome>.mp3` spoken when the skin is confirmed in a select
   screen (empty, or the file missing: the custom's `narrator`, then the type's). `fireColor`: the colour of the fire (`"#FF7A1E"`;
   empty = the custom's `fireColor`, then the game's); see `fireColor` under "Custom monsters". `shotColor`: the colour of the
-  default shot, the same way (see `shotColor` under "Custom monsters").
+  default shot, the same way (see `shotColor` under "Custom monsters"). `logo`: a 2:1 PNG with the name drawn (like the game's
+  256x128 logos), in the skin's folder or at the mod's root, shown in the select screen and the save list in place of the
+  monster's (or the custom's) logo when the skin is chosen; the kit's skin panel sets it (*Name logo*, **Set...**: `logo.png`,
+  stretched to 2:1 if needed).
+- **HUD portrait:** the portrait texture of the skin's folder (`<prefix><base>_rtx_tNNNN.png`, NNNN the portrait's texId in the
+  base costume's `.RTX`); the kit's skin panel writes it (*HUD portrait*, **Set...**, any 2:1 image) and **Build mod** sends it.
 - A mod skin is always unlocked: it does not go through the unlock screen.
 - What goes in the folder, from the simplest to the most complete:
   - **PNGs only**: model and textures of the base costume; the PNGs replace the textures. Name as in the base costume's export
@@ -478,7 +483,8 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
     writes them this way).
   - **`.NGP` + `.PTR`** (always both): own model, with the same skeleton and animations as costume 0. A new mesh comes from
     Blender through **Export 3D model** / **Import mesh...**, and edited animations through **Import animations...**
-    (`skin mesh export|import`, `skin anim import`; "Mesh and animations from a 3D editor").
+    (`skin mesh export|import`, `skin anim import`; "Mesh and animations from a 3D editor"). A body with a skeleton of its own
+    comes through **Import rigged model...** or **Import character with animations...** (`skin rigged|rig`).
 - The game sees each skin as one more costume of the monster (`MON/SHOGUN4.*`, `SHOGUN5.*`...; numbers assigned on every boot, in
   mod/id order). Same monster and id in two mods: the last in alphabetical order wins. The log says what got in:
   `[mods] skin ultra-v/roxo ("PURPLE ULTRA V", meu_mod) = traje 4 (SHOGUN4); base 3, 2 png`.

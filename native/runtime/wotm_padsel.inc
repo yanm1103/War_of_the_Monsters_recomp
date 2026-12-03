@@ -3020,12 +3020,17 @@ static void drawSelect(const View &v)
         const float nameY = y + boxH * (v.selNoCostume ? 0.82f : 0.76f);
         const uint32_t lmon = v.selMonster[p] >> 5;
         const wotm::mods::Custom *lcu = v.selCustom[p] >= 0 ? customAt(v.selCustom[p]) : nullptr;
-        const Texture2D *logo = lcu ? wotm::savepics::customLogo(lcu->logo)
+        // o "logo" de uma skin vence o do custom e o do monstro (customLogo serve a qualquer PNG: cache por caminho)
+        const wotm::mods::Skin *lsk = !v.selNoCostume && v.selCostume[p] >= 4
+            ? wotm::mods::Registry::get().skinByIndex(lcu ? lcu->type : static_cast<int>(lmon), v.selCostume[p]) : nullptr;
+        const Texture2D *logo = lsk && !lsk->logo.empty() ? wotm::savepics::customLogo(lsk->logo)
+                                : lcu ? wotm::savepics::customLogo(lcu->logo)
                                 : v.selCustom[p] < 0 && lmon < std::size(g_logo) && g_logo[lmon].id ? &g_logo[lmon] : nullptr;
+        const bool ownLogo = lcu || (lsk && !lsk->logo.empty());
         if (logo)   // o logo do jogo (2:1) ou o "logo" do custom no lugar do nome; sem logo (custom sem, chefes), o nome em texto
         {
             // o Congar (1), o Agamo (10) e o Ultra-V (4) tem mais margem vazia em volta do desenho: maiores para ficarem do tamanho dos outros
-            const float big = lcu ? 1.f : lmon == 1 || lmon == 10 ? 1.35f : lmon == 4 ? 1.15f : 1.f;
+            const float big = ownLogo ? 1.f : lmon == 1 || lmon == 10 ? 1.35f : lmon == 4 ? 1.15f : 1.f;
             const float lw = std::min(boxW * (v.selReady[p] ? 0.94f : 0.72f) * big, boxH * 0.34f * big), lh = lw * 0.5f;
             DrawTexturePro(*logo, Rectangle{0.f, 0.f, float(logo->width), float(logo->height)},
                            Rectangle{cx - lw * 0.5f, nameY - lh * 0.5f, lw, lh}, Vector2{0.f, 0.f}, 0.f, WHITE);

@@ -233,6 +233,10 @@ function send(ok) {
   if (sent) return;
   sent = true;
   navigator.sendBeacon('done', JSON.stringify({ ok, turn: steps.join(','), cfg: ok ? cfg : null }));
+  if (window.parent !== window) {   // inside the mod kit: it closes this page and the import goes on in its Messages
+    window.parent.postMessage({ wotmTaskPage: ok ? 'ok' : 'cancel' }, '*');
+    return;
+  }
   $('done').style.display = 'flex';
 }
 $('ok').onclick = () => info.bones ? enterBones() : send(true);

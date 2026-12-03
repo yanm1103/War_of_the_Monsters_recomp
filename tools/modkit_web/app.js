@@ -301,6 +301,8 @@ function showTaskPage(url) {
   o.querySelector('iframe').src = url;
   o.style.display = 'flex';
 }
+// OK or Cancel in the page: back to the kit at once (the task goes on, its lines in Messages)
+window.addEventListener('message', ev => { if (ev.data && ev.data.wotmTaskPage) hideTaskPage(); });
 function hideTaskPage() {
   const o = $('taskPage');
   if (!o) return;
