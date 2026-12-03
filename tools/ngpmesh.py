@@ -44,10 +44,15 @@ _NORM = {5121: 255.0, 5123: 65535.0, 5120: 127.0, 5122: 32767.0}
 
 
 class Glb:
+    """A glTF: binary (.glb) or JSON (.gltf, its buffers in files next to it or inside as data: URIs). Images keep their URIs,
+    relative to the file's folder."""
     def __init__(self, path):
         raw = open(path, "rb").read()
         if raw[:4] != b"glTF":
-            raise MeshError("%s: not a binary glTF (.glb)" % path)
+            if raw.lstrip()[:1] != b"{":
+                raise MeshError("%s: not a glTF (.glb or .gltf)" % path)
+            self._read_gltf(path, raw)
+            return
         off, self.j, self.bin = 12, None, b""
         while off + 8 <= len(raw):
             ln, typ = struct.unpack_from("<II", raw, off)
@@ -59,6 +64,39 @@ class Glb:
             off += 8 + ln
         if self.j is None:
             raise MeshError("%s: no JSON chunk" % path)
+        self.nodes = self.j.get("nodes", [])
+
+    def _read_gltf(self, path, raw):
+        """The .gltf's buffers joined into one, as a .glb has it (bufferViews moved to buffer 0)."""
+        try:
+            self.j = json.loads(raw.decode("utf-8-sig"))
+        except ValueError as e:
+            raise MeshError("%s: not a glTF (%s)" % (path, e))
+        starts, data = [], b""
+        for k, b in enumerate(self.j.get("buffers", [])):
+            u = b.get("uri", "")
+            if u.startswith("data:"):
+                import base64
+                chunk = base64.b64decode(u.split(",", 1)[1])
+            elif u:
+                from urllib.parse import unquote
+                p = os.path.join(os.path.dirname(os.path.abspath(path)), unquote(u))
+                if not os.path.isfile(p):
+                    raise MeshError("%s: buffer %s is not next to it" % (os.path.basename(path), u))
+                chunk = open(p, "rb").read()
+            else:
+                raise MeshError("%s: buffer %d has no file" % (os.path.basename(path), k))
+            data += b"\0" * (-len(data) % 4)
+            starts.append(len(data))
+            data += chunk
+        for v in self.j.get("bufferViews", []):
+            k = v.get("buffer", 0)
+            if k >= len(starts):
+                raise MeshError("%s: a bufferView names buffer %d, which it does not have" % (os.path.basename(path), k))
+            v["byteOffset"] = v.get("byteOffset", 0) + starts[k]
+            v["buffer"] = 0
+        self.j["buffers"] = [{"byteLength": len(data)}] if starts else []
+        self.bin = data
         self.nodes = self.j.get("nodes", [])
 
     def accessor(self, i):

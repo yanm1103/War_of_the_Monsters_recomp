@@ -20,7 +20,7 @@ pasta de trabalho (<mods>/_work/<mod>/, com o modkit.json dela), e o pack de um 
   python tools/modkit.py moves set my_mod fire_togera key 0xFB8 0x28 12     # um numero de uma chave (especiais, butt slam, investida...)
   python tools/modkit.py monster sounds my_mod fire_togera                    # sons do banco do tipo base em WAV (banco so dele)
   python tools/modkit.py monster mesh export my_mod fire_togera               # malha e animacoes do traje base em .glb (Blender)
-  python tools/modkit.py monster mesh check my_mod fire_togera modelo.glb    # confere o modelo antes do import (.glb; .gltf/.dae: o rigged)
+  python tools/modkit.py monster mesh check my_mod fire_togera modelo.glb    # confere o modelo antes do import (.glb/.gltf; .dae ou baixado: o rigged)
   python tools/modkit.py monster mesh import my_mod fire_togera [editado.glb] # a malha editada vira o .NGP/.PTR do custom
   python tools/modkit.py monster anim import my_mod fire_togera [editado.glb] # as animacoes editadas tambem
   python tools/modkit.py monster rig my_mod lizardman rig.glb [--front +y|-y] [--scale S | --height H]   # esqueleto proprio
@@ -539,6 +539,25 @@ def fit_ratio(src, out, orig):
     return (w, nh)
 
 
+def _gltf_files(folder, names):
+    """Nomes (minusculos) dos buffers (.bin) dos .gltf da pasta: fonte da malha, que o pack nao leva. As imagens ficam: um
+    PNG de textura da pasta e o que o jogo carrega."""
+    out = set()
+    for n in names:
+        if not n.lower().endswith(".gltf"):
+            continue
+        try:
+            j = json.load(open(os.path.join(folder, n), encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        from urllib.parse import unquote
+        for b in j.get("buffers", []):
+            u = b.get("uri", "")
+            if u and not u.startswith("data:") and "/" not in u and "\\" not in u:
+                out.add(unquote(u).lower())
+    return out
+
+
 def pack(disc, work, mods, mod, inject=False):
     """Leva o que mudou na pasta de trabalho (work None = work_dir(mods, mod)) para mods/<mod>/."""
     validate_mod_name(mod, "pack")
@@ -549,10 +568,11 @@ def pack(disc, work, mods, mod, inject=False):
     changed = []
     for root, dirs, files in os.walk(work):
         dirs[:] = [x for x in dirs if not x.startswith(".")]
+        src_files = _gltf_files(root, files)
         for n in files:
             p = os.path.join(root, n)
             rel = os.path.relpath(p, work).replace("\\", "/")
-            if n.endswith(".json") or n.startswith(".") or n.lower().endswith(WORK_SRC):
+            if n.endswith(".json") or n.startswith(".") or n.lower().endswith(WORK_SRC) or n.lower() in src_files:
                 continue
             old = state["files"].get(rel, {}).get("sha1")
             if old == sha1(p):
@@ -1504,8 +1524,8 @@ def mesh_route(disc, mods, mod, kind, tid, glb):
 def mesh_check(disc, work, mods, mod, kind, tid, glb, front=None, scale=None, height=None):
     """Confere um .glb antes do import (tools/meshcheck.py), sem gravar nada: texturas, pesos, UV, lugar no esqueleto e o import
     que o leva, rodado numa pasta temporaria. Skin de monstro do jogo: sempre o mesh import; modelo com esqueleto proprio: o rig
-    import; o resto (custom ou skin de custom), pelo que o .glb tem. .gltf/.dae: o rigged import (rigged_check). Devolve o
-    Report."""
+    import; o resto (custom ou skin de custom), pelo que o .glb tem. .dae ou modelo baixado (.glb/.gltf sem a raiz "WotM" e
+    sem acoes a<id>): o rigged import (rigged_check). Um .gltf vale como .glb. Devolve o Report."""
     import meshcheck
     rel, stem = mesh_target(mods, mod, kind, tid)
     glb = os.path.abspath(glb)
@@ -1515,10 +1535,11 @@ def mesh_check(disc, work, mods, mod, kind, tid, glb, front=None, scale=None, he
     if not src or not disc_file(disc, stem + ".PTR"):
         raise SystemExit("mesh check: %s.NGP/.PTR are not on the disc" % stem)
     owner = owner_custom(mods, mod, kind, tid)
-    if glb.lower().endswith((".gltf", ".dae")) or (owner is not None and _downloaded_glb(glb)):   # only Import rigged model reads these
+    if glb.lower().endswith(".dae") or _downloaded_glb(glb):   # only Import rigged model reads these
         if owner is None:
-            raise SystemExit("mesh check: a skin takes the .glb of Export 3D model, edited; a %s with a skeleton of its own is a "
-                             "new body, for a custom monster (Import rigged model)" % os.path.splitext(glb)[1])
+            raise SystemExit("mesh check: %s has a skeleton of its own, so it is a new body. A skin of a game monster takes "
+                             "the model of Export 3D model, edited (.glb or .gltf). A new body goes in a custom monster "
+                             "(New monster..., then Import rigged model)" % os.path.basename(glb))
         return rigged_check(disc, work, mods, mod, tid, glb, kind)
     mode = ("rig" if (_json_obj(_blender_rec(work, rel)) or {}).get("rig") else "mesh" if owner is None else "auto")
     opts = {}

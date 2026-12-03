@@ -224,11 +224,11 @@ async function skinPanel(g, body, label) {
         rigged, p.mesh.rigged ? 'Imported from ' + p.mesh.rigged : null),
       mb.blender,
       block('Import an entirely new character',
-        'A .glb with its own armature, a weighted mesh and actions named by animation id (e.g. a090 = idle), for this skin ' +
+        'A .glb or .gltf with its own armature, a weighted mesh and actions named by animation id (e.g. a090 = idle), for this skin ' +
         'only. The fight data stays the custom monster\'s.',
         [button('Import character with animations...', async () => {
           const start = (await kit.api('do/rig_start', { kind: 'skin', cid: sid })).path;
-          const f = await kit.pick('file', 'Character of skin ' + sid + ': .glb with armature, mesh and actions', start, [['glTF binary', ['*.glb', '*.GLB']]]);
+          const f = await kit.pick('file', 'Character of skin ' + sid + ': .glb or .gltf with armature, mesh and actions', start, [['glTF', ['*.glb', '*.gltf', '*.GLB', '*.GLTF']]]);
           if (f) mb.run('rig_import', { kind: 'skin', cid: sid, path: f });
         })]));
   } else tModel.append(mb.blender);

@@ -3,7 +3,7 @@
 // lines. monsters.js adds the custom's own blocks (rigged model, entirely new character, model files) between them.
 import { block, button, el, toast } from './panel.js';
 
-const GLB = [['glTF binary', ['*.glb', '*.GLB']]];
+const GLB = [['glTF', ['*.glb', '*.gltf', '*.GLB', '*.GLTF']]];
 const ANY3D = [['3D model', ['*.glb', '*.gltf', '*.dae', '*.GLB', '*.GLTF', '*.DAE']]];
 
 // the model the game loads and where it came from, one line each (modkit_web_skins.py mesh_status)
@@ -21,7 +21,7 @@ export function meshBlocks(kind, tid, custom = kind === 'monster') {   // custom
   const run = async (action, body) => { kit.workFocus = [key]; const r = await kit.run(action, body); return r; };
   const imp = what => async () => {
     const start = (await kit.api('do/mesh_glb', { kind, tid })).path;
-    const p = await kit.pick('file', 'Edited ' + (what === 'mesh' ? 'mesh' : 'animations') + ' of ' + tid + ' (the .glb edited in the 3D editor)', start, GLB);
+    const p = await kit.pick('file', 'Edited ' + (what === 'mesh' ? 'mesh' : 'animations') + ' of ' + tid + ' (the .glb or .gltf edited in the 3D editor)', start, GLB);
     if (!p) return;
     const r = await run('mesh_import', { kind, tid, path: p, what });
     if (r.route === 'rig') {
@@ -44,13 +44,13 @@ export function meshBlocks(kind, tid, custom = kind === 'monster') {   // custom
   const check = block('Check your model before importing it',
     'Use this before replacing the current model. It reads your file and changes nothing: the Messages box says which of the ' +
     'imports below can take it and lists what would go wrong (e.g. missing textures, meshes without weights, a model in other ' +
-    'units or away from its bones).' + (custom ? ' Formats: .glb, .gltf or .dae.' : ' A skin takes the .glb of Export 3D model, edited.'),
+    'units or away from its bones).' + (custom ? ' Formats: .glb, .gltf or .dae.' : ' A skin takes the model of Export 3D model, edited (.glb or .gltf).'),
     [checkBtn]);
   // while it runs: a moving bar under the buttons; at the end, a note next to the button (OK, or how many errors / warnings;
   // the lines are in Messages)
   async function doCheck() {
     const start = (await kit.api('do/mesh_glb', { kind, tid, check: true })).path;
-    const p = await kit.pick('file', 'Model to check for ' + tid, start, custom ? ANY3D : GLB);
+    const p = await kit.pick('file', 'Model to check for ' + tid, start, ANY3D);
     if (!p) return;
     kit.keepPreview = true;
     const done = kit.nextDone();   // before the run: a check that fails at once ends before the run's answer

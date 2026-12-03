@@ -453,7 +453,7 @@ class GlbModel:
 
     def __init__(self, path, up=None):
         self.path = path
-        ed = ngpanim.Edited(_gltf_as_glb(path) if path.lower().endswith(".gltf") else path)
+        ed = ngpanim.Edited(path)
         glb = ed.glb
         nodes = glb.nodes
         skins = glb.j.get("skins", [])
@@ -592,36 +592,6 @@ class GlbModel:
                 self.props.append({"name": nd.get("name") or "mesh%d" % ni, "joint": jix[h], "tris": ptris})
         if not self.tris:
             raise RetargetError("%s: no skinned triangles" % path)
-
-
-def _gltf_as_glb(path):
-    """A .gltf (JSON + .bin next to it) as a temporary .glb that ngpmesh.Glb reads."""
-    import tempfile
-    j = json.load(open(path, encoding="utf-8"))
-    bufs = j.get("buffers", [])
-    if len(bufs) > 1:
-        raise RetargetError("%s: more than one buffer (export it as .glb)" % path)
-    data = b""
-    if bufs:
-        u = bufs[0].get("uri", "")
-        if u.startswith("data:"):
-            import base64
-            data = base64.b64decode(u.split(",", 1)[1])
-        else:
-            data = open(os.path.join(os.path.dirname(path), u.replace("%20", " ")), "rb").read()
-        bufs[0].pop("uri", None)
-    for im in j.get("images", []):   # images next to the .gltf: the path made absolute, so the temporary .glb finds them
-        u = im.get("uri", "")
-        if u and not u.startswith("data:"):
-            im["uri"] = os.path.abspath(os.path.join(os.path.dirname(path), u.replace("%20", " ")))
-    js = json.dumps(j).encode("utf-8")
-    js += b" " * (-len(js) % 4)
-    data += b"\0" * (-len(data) % 4)
-    out = tempfile.NamedTemporaryFile(suffix=".glb", delete=False)
-    out.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(data)))
-    out.write(struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data)
-    out.close()
-    return out.name
 
 
 def load_model(path, up=None):

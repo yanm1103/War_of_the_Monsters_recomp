@@ -274,14 +274,14 @@ async function monsterPanel(g, body, label) {
       rigged, p.mesh.rigged ? 'Imported from ' + p.mesh.rigged : null),
     mb.blender,
     block('Import an entirely new character',
-      'A .glb with its own armature, a weighted mesh and actions named by animation id (e.g. a090 = idle). The hardest way, ' +
+      'A .glb or .gltf with its own armature, a weighted mesh and actions named by animation id (e.g. a090 = idle). The hardest way, ' +
       'but the one for a body that is not a reshaped base: its own skeleton and animations made for it. The fight data ' +
       '(which animation each attack plays, its damage, reach and timing) stays the base type\'s; to change it, [Extract stats] ' +
       'in the Stats & sounds tab gives this monster its own .CHR (the guide MODS.md, "Mesh and animations from a 3D editor", ' +
       'tells how to edit its move table).',
       [button('Import character with animations...', async () => {
         const start = (await kit.api('do/rig_start', { cid })).path;
-        const f = await kit.pick('file', 'Character of ' + cid + ': .glb with armature, mesh and actions', start, [['glTF binary', ['*.glb', '*.GLB']]]);
+        const f = await kit.pick('file', 'Character of ' + cid + ': .glb or .gltf with armature, mesh and actions', start, [['glTF', ['*.glb', '*.gltf', '*.GLB', '*.GLTF']]]);
         if (f) mb.run('rig_import', { cid, path: f });
       })]),
     block('Game model files',

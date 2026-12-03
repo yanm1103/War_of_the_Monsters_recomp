@@ -231,7 +231,8 @@ animations, on the base type's skeleton:
 2. In Blender, set the scene's frame rate to 60 fps (*Output Properties > Frame Rate*) before *File > Import > glTF 2.0*: the
    importer places the keys at time x frame rate, and 60 keeps one Blender frame per game frame. Remodel, reweight and re-UV the
    meshes, and/or edit the actions in pose mode, keeping the mesh and bone names and the armature where it is; then *File > Export >
-   glTF 2.0* (`.glb`) with the default options (they keep the vertex colors and write every action).
+   glTF 2.0* with the default options (they keep the vertex colors and write every action), as `.glb` or as `.gltf` (*glTF
+   Separate*: the `.bin` and the images stay next to it, and **Build mod** leaves the `.bin` out of the mod).
 3. **Import mesh...** takes the meshes of the edited `.glb`; **Import animations...** takes its actions (the same `.glb` or another
    one). Each one rebuilds the `.NGP` + `.PTR` next to it from the base costume plus the last `.glb` given to each of the two
    (recorded in `.blender.json` in that folder), so one does not undo the other and the files do not grow with every import; a
@@ -301,8 +302,9 @@ weapon shown only in one move) has to be a rigid mesh parented to a bone: scalin
 any import and writes nothing: a list of `OK`, `WARNING` and `ERROR` lines in the log (`tools/meshcheck.py`). It says which import
 takes the file (**Import mesh...** when every skinned mesh is named after a piece of the monster, `obj_<address>`; **Import
 character with animations...** otherwise, and always for a model that already has its own skeleton) and then runs that import into a
-scratch folder, so its refusals show up here. A `.gltf` or `.dae`, or a `.glb` with a skeleton that did not come from the kit (no
-"WotM" root) and has none of the game's actions (`a<id>`), is a downloaded model: for a custom monster or a skin of one it is
+scratch folder, so its refusals show up here. Every import that takes a `.glb` takes a `.gltf` the same way. A `.dae`, or a
+`.glb`/`.gltf` with a skeleton that did not come from the kit (no "WotM" root) and has none of the game's actions (`a<id>`), is a
+downloaded model: a skin of a game monster refuses it (a new body is a custom monster); for a custom monster or a skin of one it is
 checked for **Import rigged model...**: its bones are fitted to the base's in a scratch folder (with the bone map already in the
 work folder, or the automatic one, and the facing the file states) and the result goes through the same checks. While it runs, a
 moving bar shows under the button; at the end a note next to it says OK, or how many errors and warnings (the lines are in
