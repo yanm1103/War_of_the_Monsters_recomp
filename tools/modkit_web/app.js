@@ -258,6 +258,8 @@ kit.onState(showState);
 async function setConf(d) { kit.setState(await kit.api('conf', d)); }
 for (const k of ['disc', 'mods']) $(k).addEventListener('change', () => setConf({ [k]: $(k).value.trim() }));
 $('mod').addEventListener('change', () => setConf({ mod: $('mod').value }));
+// the logo (and the title beside it) goes back to the start screen: the mod list on the left, New mod on the right
+document.querySelector('header .brand').addEventListener('click', () => { if (kit.state && kit.state.mod) setConf({ mod: '' }); });
 for (const b of document.querySelectorAll('button[data-pick]')) {
   b.onclick = async () => {
     const k = b.dataset.pick;

@@ -69,7 +69,7 @@ input[type=range] { accent-color: var(--orange); padding: 0; border: 0; backgrou
 
 /* ---- header: the game's title, the mod, setup */
 header { position: relative; display: flex; gap: 18px; align-items: center; padding: 6px 18px 14px; height: 100px; z-index: 20; }
-.brand { display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; cursor: pointer; }   /* a click: back to the start screen */
 #titleLogo { height: 86px; display: none; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .7)); }
 #titleLogo.ok { display: block; }
 #titleLogo.ok + .titleText { display: none; }
