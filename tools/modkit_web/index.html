@@ -22,6 +22,17 @@
     <div class="field" id="modBar"><select id="mod"></select><button id="newMod" title="Start a new mod">+ New mod</button></div>
   </div>
   <span class="grow"></span>
+  <div id="playBox"><button id="play" title="Open the game">&#9654; Play</button><button id="playMore" title="Start straight into a fight: a monster, an opponent and a stage">&#9662;</button></div>
+  <div id="playMenu">
+    <h3>Straight into a fight</h3>
+    <div class="setupHint">The game's monsters and stages, and the ones of the mod you are editing.</div>
+    <div class="paths">
+      <label for="pmMon">You</label><div class="field"><select id="pmMon"></select><select id="pmSkin"></select></div>
+      <label for="pmOpp">Opponent (CPU)</label><div class="field"><select id="pmOpp"></select><select id="pmOskin"></select></div>
+      <label for="pmStage">Stage</label><div class="field"><select id="pmStage"></select></div>
+    </div>
+    <div class="buttons"><button id="pmClose" type="button">Close</button><button id="pmGo" type="button" class="go">&#9654; Play</button></div>
+  </div>
   <button id="setupBtn" class="ghost" title="Game disc, mods folder, sounds and editors"><span class="gear">&#9881;</span> Setup<span class="dot"></span></button>
   <button id="quit" class="ghost" title="Close the mod kit">Quit</button>
   <div id="setup">
@@ -32,6 +43,8 @@
       <div class="field"><input id="disc" spellcheck="false"><button class="pick" data-pick="disc" title="Pick the game's .iso">&hellip;</button></div>
       <label for="mods">Mods folder</label>
       <div class="field"><input id="mods" spellcheck="false"><button class="pick" data-pick="mods" title="Pick the mods folder">&hellip;</button></div>
+      <label for="game_exe">Game (to play)</label>
+      <div class="field"><input id="game_exe" spellcheck="false" placeholder="wotm.exe of the game"><button class="pick" data-pick="game_exe" title="Pick the game's executable (wotm.exe)">&hellip;</button></div>
     </div>
     <h4>Sounds</h4>
     <div class="paths">

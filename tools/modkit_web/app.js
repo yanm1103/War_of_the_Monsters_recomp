@@ -234,7 +234,7 @@ function showEditors(s) {
 function showState(s) {
   showSound(s);
   showEditors(s);
-  for (const k of ['disc', 'mods']) if (document.activeElement !== $(k)) $(k).value = s[k] || '';
+  for (const k of ['disc', 'mods', 'game_exe']) if (document.activeElement !== $(k)) $(k).value = s[k] || '';
   $('disc').classList.toggle('bad', !s.disc_ok);
   $('mods').classList.toggle('bad', !s.mods_ok);
   showSetup(s);
@@ -260,9 +260,77 @@ for (const k of ['disc', 'mods']) $(k).addEventListener('change', () => setConf(
 $('mod').addEventListener('change', () => setConf({ mod: $('mod').value }));
 // the logo (and the title beside it) goes back to the start screen: the mod list on the left, New mod on the right
 document.querySelector('header .brand').addEventListener('click', () => { if (kit.state && kit.state.mod) setConf({ mod: '' }); });
+// ---------------------------------------------------------------- PLAY: the game from its menu, or (the arrow) straight into a fight
+async function setGameExe(p, go) {   // the game's executable (Setup or the first PLAY): kept in the kit's config
+  const r = await kit.api('do/play', { exe: p, go: !!go });
+  if (r.error) { appendLog(r.error + '\n', 'err'); return r; }
+  kit.setState(await kit.api('state'));
+  return r;
+}
+async function askGameExe() {   // PLAY with no game set: its path pasted or picked, then it opens
+  const v = await kit.dialog({
+    title: 'Where is the game?',
+    text: 'Paste the path of the game\'s executable (wotm.exe, in the folder you unzipped the game to), or pick it with the button. ' +
+      'It is kept: Setup changes it.',
+    fields: [{ key: 'exe', label: 'Game executable', value: kit.state.game_exe || '', hint: 'C:\\Games\\WotM\\wotm.exe',
+               pick: { kind: 'file', title: 'The game\'s executable (wotm.exe)', types: [['Game', ['*.exe', '*.bat', '*.ps1', '*']]] } }],
+    okText: 'Save and play',
+    ok: async v => { const r = await kit.api('do/play', { exe: v.exe, go: false }); return r.error || null; },
+  });
+  return v ? v.exe : null;
+}
+async function play(match) {
+  let r = await kit.api('do/play', match ? { match } : {});
+  if (r.need_exe) {
+    if (!await askGameExe()) return;
+    kit.setState(await kit.api('state'));
+    r = await kit.api('do/play', match ? { match } : {});
+  }
+  if (r.error) appendLog(r.error + '\n', 'err');
+}
+$('play').onclick = () => play(null);
+const pm = { choices: null };
+function fillSelect(sel, items, value) {
+  sel.innerHTML = '';
+  for (const it of items) { const o = document.createElement('option'); o.value = it.value; o.textContent = it.label; sel.appendChild(o); }
+  if (value !== undefined && items.some(it => it.value === value)) sel.value = value;
+}
+function fillSkins(monSel, skinSel, value) {
+  const m = pm.choices.monsters.find(x => x.value === monSel.value);
+  fillSelect(skinSel, m ? m.skins : [], value);
+  skinSel.hidden = !m || !m.skins.length;
+}
+async function openPlayMenu() {
+  const c = pm.choices = await kit.api('do/play_choices', {});
+  const last = c.last || {};
+  fillSelect($('pmMon'), c.monsters, last.monster);
+  fillSkins($('pmMon'), $('pmSkin'), last.skin);
+  fillSelect($('pmOpp'), [{ label: 'None (alone in the stage)', value: '' }, ...c.monsters], last.opponent === undefined ? '1' : last.opponent);
+  fillSkins($('pmOpp'), $('pmOskin'), last.oskin);
+  fillSelect($('pmStage'), c.stages, last.stage);
+  $('playMenu').classList.add('open');
+}
+$('pmMon').onchange = () => fillSkins($('pmMon'), $('pmSkin'));
+$('pmOpp').onchange = () => fillSkins($('pmOpp'), $('pmOskin'));
+$('playMore').onclick = () => $('playMenu').classList.contains('open') ? $('playMenu').classList.remove('open') : openPlayMenu();
+$('pmClose').onclick = () => $('playMenu').classList.remove('open');
+$('pmGo').onclick = () => {
+  $('playMenu').classList.remove('open');
+  play({ monster: $('pmMon').value, skin: $('pmSkin').hidden ? '' : $('pmSkin').value, opponent: $('pmOpp').value,
+         oskin: $('pmOskin').hidden ? '' : $('pmOskin').value, stage: $('pmStage').value });
+};
+document.addEventListener('mousedown', e => {   // a click outside closes the menu (not one in a dialog it opened)
+  if ($('playMenu').classList.contains('open') && !e.target.closest('#playMenu, #playMore, #modal')) $('playMenu').classList.remove('open');
+});
+$('game_exe').addEventListener('change', () => setGameExe($('game_exe').value.trim()));
 for (const b of document.querySelectorAll('button[data-pick]')) {
   b.onclick = async () => {
     const k = b.dataset.pick;
+    if (k === 'game_exe') {
+      const p = await kit.pick('file', 'The game\'s executable (wotm.exe)', kit.state.game_exe, [['Game', ['*.exe', '*.bat', '*.ps1', '*']]]);
+      if (p) setGameExe(p);
+      return;
+    }
     const p = k === 'disc'
       ? await kit.pick('file', 'War of the Monsters ISO (NTSC-U, SCUS-97197)', kit.state.disc, [['Disc image', ['*.iso']]])
       : await kit.pick('dir', 'Mods folder', kit.state.mods);

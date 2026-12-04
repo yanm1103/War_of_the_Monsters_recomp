@@ -36,6 +36,7 @@ from modkit_web_files import FilesMixin  # noqa: E402
 from modkit_web_model import ModelMixin  # noqa: E402
 from modkit_web_skins import SkinsMixin  # noqa: E402
 from modkit_web_monsters import MonstersMixin  # noqa: E402
+from modkit_web_play import PlayMixin  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF = os.path.join(modkit.game_data_dir(), "modkit.json") if modkit.FROZEN else os.path.join(os.path.expanduser("~"), ".wotm_modkit.json")
@@ -168,7 +169,7 @@ class Dialogs:
 
 
 # ------------------------------------------------------------------ the kit
-class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin):
+class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin, PlayMixin):
     """The state the page sees and the tasks it starts."""
 
     def __init__(self):
@@ -217,7 +218,7 @@ class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin):
                 "mod": self.mod, "mod_list": self.mod_names(), "work": self.work(), "busy": self.busy,
                 "autoplay": c.get("autoplay", True), "volume": c.get("volume", 1.0), "editors": c.get("editors") or {},
                 "replace_dir": c.get("replace_dir") or c.get("save_dir") or os.path.expanduser("~"),
-                "save_dir": c.get("save_dir") or os.path.expanduser("~")}
+                "save_dir": c.get("save_dir") or os.path.expanduser("~"), "game_exe": self.play_exe()}
 
     def set_conf(self, d):
         if "disc" in d:

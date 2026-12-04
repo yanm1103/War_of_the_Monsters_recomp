@@ -55,7 +55,14 @@ portraits (square, the normal face, and the rage one while the pointer is over i
 (`tools/modkit_web_art.py`, `GET /api/art`: the title, the sky and the tree line from `SHELL/SHELL.TEX`, the logos and the stage pictures
 with the palettes `native/wotm_savepics.hpp` uses); without a disc the page keeps a plain night sky and the names in letters.
 
-**Setup** (top right) holds the **Game disc** and the **Mods folder**, the sound settings (**Volume** and "Play sounds on click", the
+**Play** (green, next to Setup; `tools/modkit_web_play.py`) opens the game with the mods folder the kit edits (`WOTM_MODS`, and
+`WOTM_TEST_MODS=1` when the mod being edited is a test mod). Its arrow opens *Straight into a fight*: your monster and costume, a CPU
+opponent (or none) and the stage, among the game's and the custom monsters, skins and custom stages of the mod being edited; **Play**
+there starts the game in that fight (`WOTM_MATCH`), and the menu keeps the last choice. The game is the executable set in Setup
+(*Game*); in the release the `wotm.exe` next to the kit is the default; with none, the first **Play** asks for the path. A `.bat` or
+`.ps1` works too (`run_live.bat` of a development clone, run with `-Auto 0`).
+
+**Setup** (top right) holds the **Game disc**, the **Mods folder** and the **Game** (the executable Play opens), the sound settings (**Volume** and "Play sounds on click", the
 same two that show under a sound's preview) and the **Editors** (the program that opens each kind of file: `.png`, `.wav` and any type
 set once through **Open with...**; empty = the system's default program, and for sounds, playing in the kit). It opens by itself, with
 a red mark on the button, while the disc or the mods folder is missing or wrong. The disc is the `.iso` or the extracted disc folder. With the ISO, each file the kit needs is copied once to
