@@ -1463,12 +1463,10 @@ def mesh_export(disc, work, mods, mod, kind, tid):
     if not src:
         raise SystemExit("mesh export: %s.NGP is not on the disc" % stem)
     try:
-        import monglb   # numpy: so este comando precisa
+        import monglb  # noqa: F401 (numpy: so este comando precisa)
     except ImportError as e:
         raise SystemExit("mesh export needs numpy (pip install numpy): %s" % e)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    # --vertex-alpha: o alfa do vertice volta ao jogo (teste de alfa) mesmo sem mistura
-    monglb.main([src, out, "--vertex-alpha", "--edit"])
+    base_glb(src, out)
     print("%s -> %s" % (stem, out))
     print("in Blender: remodel the mesh (keep the bone names and the armature in place) and/or pose and key the bones in "
           "the animations (a<id>); export it as .glb, then: mesh import and/or anim import (MODELS_3D.md)")
@@ -1634,6 +1632,33 @@ def _downloaded_glb(path):
     return not any(re.fullmatch(r"a\d{1,3}(_loop|_once)?", a.get("name") or "") for a in j.get("animations", []))
 
 
+BASE_GLB_VERSION = 1   # sobe quando o tools/monglb.py --edit passa a gravar outra coisa: os .glb guardados viram velhos
+
+
+def base_glb(src, out):
+    """tools/monglb.py --edit do traje do disco src (.NGP) para out, por um cache (%LOCALAPPDATA%\\WotM\\modkit_base): o mesmo
+    traje sai igual para toda skin e todo custom, e o export leva minutos. Chave: o conteudo do .NGP, .TEX e .RTX."""
+    import monglb
+    h = hashlib.sha1(b"v%d" % BASE_GLB_VERSION)
+    for p in [src] + [os.path.splitext(src)[0] + e for e in (".TEX", ".RTX")]:
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                h.update(f.read())
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    cached = os.path.join(base, "WotM", "modkit_base", "%s_%s.glb" % (os.path.splitext(os.path.basename(src))[0].upper(),
+                                                                      h.hexdigest()[:12]))
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    if not os.path.isfile(cached):
+        os.makedirs(os.path.dirname(cached), exist_ok=True)
+        tmp = cached + ".part"
+        # --vertex-alpha: o alfa do vertice volta ao jogo (teste de alfa) mesmo sem mistura
+        monglb.main([src, tmp, "--vertex-alpha", "--edit"])
+        os.replace(tmp, cached)
+    else:
+        print("the base costume %s: the copy exported before" % os.path.splitext(os.path.basename(src))[0].upper())
+    shutil.copyfile(cached, out)
+
+
 def _base_export(disc, work, rel, stem):
     """O .glb do traje base (Export to Blender) na pasta do modelo: o que ja esta la, ou exportado agora."""
     out = os.path.join(work, *rel.split("/"), os.path.basename(stem) + ".glb")
@@ -1643,12 +1668,11 @@ def _base_export(disc, work, rel, stem):
     if not src:
         raise SystemExit("%s.NGP is not on the disc" % stem)
     try:
-        import monglb
+        import monglb  # noqa: F401
     except ImportError as e:
         raise SystemExit("the base's export needs numpy (pip install numpy): %s" % e)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    print("exporting the base costume %s (about a minute, once)..." % os.path.basename(stem))
-    monglb.main([src, out, "--vertex-alpha", "--edit"])
+    print("exporting the base costume %s (a minute or two the first time for each costume)..." % os.path.basename(stem))
+    base_glb(src, out)
     return out
 
 

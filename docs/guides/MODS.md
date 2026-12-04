@@ -237,7 +237,9 @@ animations, on the base type's skeleton:
    `R_Thigh_bone18`, `Spine1_bone11`, `Head_bone0`, `Tail3_bone24`; `xf_`, `st_` and `sc_` for the others: helpers, locators,
    scale nodes; `loc_<id>` empties are the locators), the
    weights, the textures and every animation as an action `a<id>` (`a090` is the idle; the list is in `tools/pose.py --list`). The
-   default pose is the bind pose. It takes about a minute, and never overwrites a `.glb` that is already there.
+   default pose is the bind pose. It takes about a minute the first time for each disc costume (the export is kept in
+   `%LOCALAPPDATA%\WotM\modkit_base\`, keyed by the costume's files, and copied from there for any skin or custom of that
+   costume, also by Check model and Import rigged model), and never overwrites a `.glb` that is already there.
 2. In Blender, set the scene's frame rate to 60 fps (*Output Properties > Frame Rate*) before *File > Import > glTF 2.0*: the
    importer places the keys at time x frame rate, and 60 keeps one Blender frame per game frame. Remodel, reweight and re-UV the
    meshes, and/or edit the actions in pose mode, keeping the mesh and bone names and the armature where it is; then *File > Export >
