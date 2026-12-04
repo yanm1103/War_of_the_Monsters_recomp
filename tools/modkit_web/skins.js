@@ -224,6 +224,12 @@ async function skinPanel(g, body, label) {
     const f = await kit.pick('file', 'HUD portrait of ' + sid + ' (2:1, e.g. 128x64 or 512x256)', '', IMG);
     if (f) runSkin('skin_portrait', { sid, path: f });
   }));
+  if (p.portrait_pic) {
+    const hudEdit = button('Edit...', () => kit.api('do/portrait_open', { sid }));
+    hudEdit.title = 'Opens the portrait in the image editor of Setup, to paint the rage details (red eyes...) on the right half. ' +
+      'The file is upside down, as the game\'s textures are. [Build mod] takes the edits to the game.';
+    hud.appendChild(hudEdit);
+  }
   const logo = el('div', 'inline');
   if (p.logo_ok) { const im = el('img', 'hud logo'); im.src = 'api/hud?logo=1&sid=' + encodeURIComponent(sid) + '&t=' + Date.now(); logo.appendChild(im); }
   else logo.appendChild(el('span', 'dim', p.custom ? "none: the custom monster's" : "none: the monster's"));

@@ -223,6 +223,12 @@ async function monsterPanel(g, body, label) {
     const f = await kit.pick('file', 'HUD portrait of ' + cid + ' (2:1, e.g. 128x64 or 512x256)', '', IMG);
     if (f) run('portrait_set', { cid, path: f });
   }));
+  if (p.portrait_ok) {
+    const hudEdit = button('Edit...', () => kit.api('do/portrait_open', { cid }));
+    hudEdit.title = 'Opens the portrait in the image editor of Setup, to paint the rage details (red eyes...) on the right half. ' +
+      'The file is upside down, as the game\'s textures are. [Build mod] takes the edits to the game.';
+    hud.appendChild(hudEdit);
+  }
   if (p.portrait) hud.appendChild(button('Remove', async () => { await kit.api('do/portrait_remove', { cid }); kit.work.reload([key]); }));
   const hudMake = button('or create it from the model →', () => pages.show('Portrait'), 'hudmake');
   hudMake.title = 'Frame the 3D model as you want it: the portrait is made from it, over black with the white outline.';

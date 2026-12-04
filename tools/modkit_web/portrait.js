@@ -3,7 +3,8 @@
 // right-drag moves it, the wheel zooms toward the pointer. On the right the portrait as the game will show it, made from what the
 // box shows: the model over black with the white outline and its grey glow (as the game's portraits), the normal face on the left
 // half and the rage one on the right (a redder copy, or the same). [Use as HUD portrait] stores it, turned upside down as the HUD
-// texture is, in place of the one the monster had; [Open in image editor] opens that file to paint the rage details.
+// texture is, in place of the one the monster had, and closes the view; [Edit...] by the HUD portrait in Settings opens that file
+// in the image editor to paint the rage details.
 // Server side: act_portrait_make (tools/modkit_web_monsters.py).
 import { el, button, stage } from './panel.js';
 import { viewCanvas, zoomToCursor } from './viewer.js';
@@ -130,17 +131,11 @@ export async function openPortrait({ args, group, g, restore }) {
       return;
     }
     await fin;
-    use.disabled = false;
     stored = true;
-    edit.disabled = false;
-    edit.onclick = () => kit.api('do/open_files', { rels: [r.rel] });
-    note.textContent = 'Stored: the game shows it in place of the old portrait. To paint the rage details, open it in an image ' +
-      'editor (the file is upside down, as the game\'s textures are) and save it; [Build mod] takes the edits to the game.';
+    close();   // back to Settings, which shows the new portrait (and [Edit...] to paint the rage details)
   }, 'primary');
-  const edit = button('Open in image editor', null);
-  edit.disabled = true;
   const btns = el('div', 'btns');
-  btns.append(use, edit);
+  btns.append(use);
   right.append(el('h5', '', 'As the game shows it'), labels, out, el('div', 'dim', 'At the game\'s size:'), small,
     slider('Light', 'light', 250, 'How bright the model is, in % (100: as the 3D view shows it).'),
     slider('Outline', 'outline', 12, 'The white line around the model, in pixels of the big picture.'),

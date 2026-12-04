@@ -153,9 +153,10 @@ black with its animation list, play and frame slider: drag turns it, right-drag 
 the portrait as the game shows it, redrawn as the view changes: the model over black with a white outline and a grey glow around its
 silhouette (as the game's portraits), the normal face on the left half and the rage one on the right (a redder copy, or the same), with
 sliders for *Light*, *Outline* and *Glow*. **Use as HUD portrait** stores it (512x256, rows bottom-up as the HUD texture) the way **Set...**
-does: a custom's `portrait.png` and `portraitTex`, a skin's portrait texture in its folder. **Open in image editor** opens that file in the
-work folder (Setup, "Editors") to paint the rage details; **Build mod** takes the edits to the mod. **Set...** with an image of one's own
-stays as it is (`portrait.js`; server side `act_portrait_make`).
+does, and closes the view: a custom's `portrait.png` and `portraitTex` (in the mod at once), a skin's portrait texture in its folder (in the
+mod after **Build mod**). **Edit...** by *HUD portrait* in *Settings* opens that file in the work folder (Setup, "Editors") to paint the
+rage details; **Build mod** takes the edits to the mod. **Set...** with an image of one's own stays as it is (`portrait.js`; server side
+`act_portrait_make`, `act_portrait_open`).
 *Moves* is not a page of the panel: picking it opens a full-screen view over the kit (**Close** or Escape goes back to the tab that was
 open), in three columns: the monster's moves on the left, the picked move's numbers in the middle and the 3D model playing it on the right.
 The numbers are the training mode's, read from its `.CHR` (its own in `files/`, else the base type's):

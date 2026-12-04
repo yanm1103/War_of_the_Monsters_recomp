@@ -214,21 +214,31 @@ class MonstersMixin:
         with open(src, "wb") as f:
             f.write(base64.b64decode(png.split(",", 1)[1]))
         disc, work, mods, mod = self.disc, self.work(), self.mods, self.mod
+        rel = self.portrait_rel(d)
+        if rel is None:
+            return {"error": "could not find the portrait texture of the skin's base costume"}
         if d.get("sid"):
-            sid = d["sid"]
-            prefix, co = modkit.skin_costume(mods, mod, sid)
-            tid = modkit.portrait_tex(disc, prefix, co) if prefix else None
-            if tid is None:
-                return {"error": "could not find the portrait texture of the skin's base costume"}
-            rel = "skins/%s/%s%d_rtx_t%04d.png" % (sid, prefix.lower(), co, tid)
+            sid = who = d["sid"]
             fn = lambda: modkit.skin_portrait(disc, work, mods, mod, sid, src)  # noqa: E731
-            who = sid
         else:
-            cid = d["cid"]
-            rel = "monsters/%s/portrait.png" % cid
+            cid = who = d["cid"]
             fn = lambda: modkit.monster_portrait(disc, work, mods, mod, cid, src)  # noqa: E731
-            who = cid
         return {"ok": self.run_fn("Making the HUD portrait of %s from its model..." % who, fn), "rel": rel}
+
+    def portrait_rel(self, d):
+        """{"cid"} | {"sid"} -> the HUD portrait file in the work folder (None: no portrait texture in the skin's costume)."""
+        if d.get("sid"):
+            prefix, co = modkit.skin_costume(self.mods, self.mod, d["sid"])
+            tid = modkit.portrait_tex(self.disc, prefix, co) if prefix else None
+            return None if tid is None else "skins/%s/%s%d_rtx_t%04d.png" % (d["sid"], prefix.lower(), co, tid)
+        return "monsters/%s/portrait.png" % d["cid"]
+
+    def act_portrait_open(self, d):
+        """{"cid"} | {"sid"}: opens the HUD portrait file in the image editor of Setup (to paint the rage details)."""
+        rel = self.portrait_rel(d)
+        if rel is None or not os.path.isfile(self.work_path(rel)):
+            return {"error": "no HUD portrait file to open"}
+        return self.act_open_files({"rels": [rel]})
 
     def act_camera_view(self, d):
         """{"cid", "from", "scale"}: POV 0 of the fight camera the custom gets (wotm_custom.inc camTable: the .CHR camera key 0xFC6
