@@ -55,7 +55,17 @@ def eye():
 
 
 def mul(a, b):
-    return [[a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + a[r][3] * b[3][c] for c in range(4)] for r in range(4)]
+    # unrolled: the retarget and the rig import call it millions of times
+    b0, b1, b2, b3 = b
+    b00, b01, b02, b03 = b0
+    b10, b11, b12, b13 = b1
+    b20, b21, b22, b23 = b2
+    b30, b31, b32, b33 = b3
+    out = []
+    for x0, x1, x2, x3 in a:
+        out.append([x0 * b00 + x1 * b10 + x2 * b20 + x3 * b30, x0 * b01 + x1 * b11 + x2 * b21 + x3 * b31,
+                    x0 * b02 + x1 * b12 + x2 * b22 + x3 * b32, x0 * b03 + x1 * b13 + x2 * b23 + x3 * b33])
+    return out
 
 
 def tr(m):
@@ -63,6 +73,18 @@ def tr(m):
 
 
 def inv(m):
+    r3 = m[3]
+    if r3[0] == 0 and r3[1] == 0 and r3[2] == 0 and r3[3] == 1:   # affine (every transform here): the 3x3 by cofactors
+        (a, b, c, tx), (d, e, f, ty), (g, h, i, tz) = m[0], m[1], m[2]
+        A, B, C = e * i - f * h, f * g - d * i, d * h - e * g
+        det = a * A + b * B + c * C
+        if abs(det) > 1e-30:
+            k = 1.0 / det
+            r00, r01, r02 = A * k, (c * h - b * i) * k, (b * f - c * e) * k
+            r10, r11, r12 = B * k, (a * i - c * g) * k, (c * d - a * f) * k
+            r20, r21, r22 = C * k, (b * g - a * h) * k, (a * e - b * d) * k
+            return [[r00, r01, r02, -(r00 * tx + r01 * ty + r02 * tz)], [r10, r11, r12, -(r10 * tx + r11 * ty + r12 * tz)],
+                    [r20, r21, r22, -(r20 * tx + r21 * ty + r22 * tz)], [0.0, 0.0, 0.0, 1.0]]
     a = [list(row) + [1.0 if r == c else 0.0 for c in range(4)] for r, row in enumerate(m)]
     for c in range(4):
         p = max(range(c, 4), key=lambda r: abs(a[r][c]))

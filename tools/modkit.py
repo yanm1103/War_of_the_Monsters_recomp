@@ -1664,6 +1664,10 @@ def _rigged_out(work, rel, model):
     return os.path.join(work, *rel.split("/"), re.sub(r"[^A-Za-z0-9_.-]", "_", os.path.splitext(os.path.basename(model))[0]) + "_rig.glb")
 
 
+CHECK_CLIPS = (90, 120, 1, 2, 10, 16, 30, 60, 101, 150)   # rigged_check: idle, death (the two the rig import needs), walk, run,
+# attacks, jump, block, climb, an additive flinch (docs/ANIM_IDS.md)
+
+
 def rigged_check(disc, work, mods, mod, cid, model, kind="monster"):
     """Check model... on a model with its own skeleton (.glb, .gltf, .dae) for Import rigged model, without writing in the work
     folder: reads it, fits its bones to the base's (the bone map already in the folder, or the automatic one) in a scratch folder
@@ -1689,17 +1693,22 @@ def rigged_check(disc, work, mods, mod, cid, model, kind="monster"):
     mp = os.path.splitext(_rigged_out(work, rel, model))[0] + "_map.json"
     use_map = mp if os.path.isfile(mp) else "auto"
     rep.info("bone map: %s" % (os.path.basename(mp) if use_map != "auto" else "automatic (the bones page shows it on import)"))
+    layers = _rig_layers(model_owner(mods, mod, kind, cid))
+    # a sample of the animations (each kind: idle, death, walk, run, attacks, jump, block, climb, an additive flinch, and the layers the
+    # special adds): what goes wrong in the fit shows in any of them, and the 179 took most of the minute the check took
+    sample = sorted(set(CHECK_CLIPS) | set(layers))
+    rep.info("animations: checked on %d of them (%s); the import makes them all" % (len(sample), ", ".join(map(str, sample))))
     tmp = tempfile.mkdtemp(prefix="wotm_check_")
     try:
         out = os.path.join(tmp, "check_rig.glb")
         try:
             retarget.build(src, model, use_map, out, size=1.0, front=front, log=lambda s: rep.info("fit: %s" % s),
-                           base=disc_file(disc, stem + ".NGP"))
+                           base=disc_file(disc, stem + ".NGP"), clips=",".join(map(str, sample)))
         except retarget.RetargetError as e:
             rep.err("Import rigged model: %s" % e)
             return rep
         meshcheck.scan(out, rep, "rig")
-        meshcheck.check_rig(out, disc_file(disc, stem + ".NGP"), rep, layer_ids=_rig_layers(model_owner(mods, mod, kind, cid)))
+        meshcheck.check_rig(out, disc_file(disc, stem + ".NGP"), rep, layer_ids=layers)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     ne, nw = rep.count("ERROR"), rep.count("WARNING")

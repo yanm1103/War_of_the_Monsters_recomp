@@ -315,7 +315,9 @@ character with animations...** otherwise, and always for a model that already ha
 scratch folder, so its refusals show up here. Every import that takes a `.glb` takes a `.gltf` the same way. A `.dae`, or a
 `.glb`/`.gltf` with a skeleton that did not come from the kit (no "WotM" root) and has none of the game's actions (`a<id>`), is a
 downloaded model, checked for **Import rigged model...**: its bones are fitted to the base's in a scratch folder (with the bone map already in the
-work folder, or the automatic one, and the facing the file states) and the result goes through the same checks. While it runs, a
+work folder, or the automatic one, and the facing the file states) and the result goes through the same checks, on a sample of
+the animations (`modkit.CHECK_CLIPS`: idle, death, walk, run, attacks, jump, block, climb, a flinch, plus the special's layers), so
+it takes seconds; the import makes them all. While it runs, a
 moving bar shows under the button; at the end a note next to it says OK, or how many errors and warnings (the lines are in
 Messages). Besides those, it looks at:
 - textures: each material's image, inside the `.glb` or next to it, with format and size; a missing image or one that is not PNG
