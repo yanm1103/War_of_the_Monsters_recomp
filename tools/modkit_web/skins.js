@@ -2,7 +2,7 @@
 // place of the preview (the model with its textures, then two tabs: Settings, with the name, base costume with the disc's
 // portraits and CPUs; 3D model), and Duplicate / Delete in the right-click menu.
 import { meshBlocks, currentModel } from './mesh.js';
-import { panelFrame, tabs, block, button, autosave } from './panel.js';
+import { panelFrame, tabs, block, button, autosave, leftover } from './panel.js';
 import { pic } from './disc.js';
 
 const $ = id => document.getElementById(id);
@@ -170,7 +170,7 @@ async function skinPanel(g, body, label) {
   label.textContent = '';
   const form = panelFrame(body, g.key, g);
   const p = await kit.api('do/skin_props', { sid });
-  if (p.missing) { form.appendChild(el('div', 'dim', 'No skin.json in ' + p.missing)); return; }
+  if (p.missing) { form.appendChild(leftover('skin', sid, p.missing, () => kit.run('skin_delete', { sid }))); return; }
   const d = p.data;
   const name = el('input');
   name.value = d.name || '';

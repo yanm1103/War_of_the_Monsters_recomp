@@ -43,7 +43,7 @@ const kit = window.kit = {
   // a dialog in the page: fields [{key, label, value, hint, pick: {kind, title, types}}] (pick: a "..." button with the system's
   // dialog), ok(values) -> an error text to show (stays open) or nothing (closes);
   // resolves with the values, or null on Cancel / Escape
-  dialog({ title, text, fields = [], okText = 'OK', ok }) {
+  dialog({ title, text, fields = [], okText = 'OK', ok, altText }) {   // altText: a third button, which resolves 'alt'
     return new Promise(resolve => {
       const box = $('modalBox');
       box.innerHTML = '';
@@ -93,7 +93,15 @@ const kit = window.kit = {
       okb.type = 'submit';
       okb.className = 'primary';
       okb.textContent = okText;
-      bs.append(cancel, okb);
+      bs.append(cancel);
+      if (altText) {
+        const alt = document.createElement('button');
+        alt.type = 'button';
+        alt.textContent = altText;
+        alt.onclick = () => close('alt');
+        bs.appendChild(alt);
+      }
+      bs.appendChild(okb);
       box.appendChild(bs);
       const close = v => { $('modal').style.display = 'none'; document.removeEventListener('keydown', esc); resolve(v); };
       const esc = e => { if (e.key === 'Escape') close(null); };
@@ -327,18 +335,33 @@ $('check').onclick = () => kit.run('check');
 $('build').onclick = () => kit.run('build');
 $('openMods').onclick = () => kit.run('open', { what: 'mods' });
 $('openWork').onclick = () => kit.run('open', { what: 'work' });
-kit.newMod = () => kit.dialog({
-  title: 'New mod',
-  text: "A mod is a folder the game loads over the disc: skins, monsters, textures and sounds. Its name takes letters, digits, '_' and '-' (no spaces; e.g. green_togera or Robo47-skins).",
-  fields: [{ key: 'name', label: 'Name of the new mod' }],
-  okText: 'Create',
-  ok: async v => {
-    const r = await kit.api('do/new_mod', { name: v.name.trim() });
-    if (r.error) return r.error;
-    kit.setState(r.state);
-    return null;
-  },
-});
+kit.newMod = async () => {
+  let left = null;   // the work folder of a mod of that name deleted by hand: asked once this dialog is closed
+  const v = await kit.dialog({
+    title: 'New mod',
+    text: "A mod is a folder the game loads over the disc: skins, monsters, textures and sounds. Its name takes letters, digits, '_' and '-' (no spaces; e.g. green_togera or Robo47-skins).",
+    fields: [{ key: 'name', label: 'Name of the new mod' }],
+    okText: 'Create',
+    ok: async v => {
+      const r = await kit.api('do/new_mod', { name: v.name.trim() });
+      if (r.error) return r.error;
+      if (r.leftover) { left = r; return null; }
+      kit.setState(r.state);
+      return null;
+    },
+  });
+  if (!v || !left) return;
+  const a = await kit.dialog({
+    title: 'Files left from an old mod',
+    text: 'A mod named ' + v.name.trim() + ' existed before and was deleted, but its work folder stayed, with ' + left.leftover +
+      ' file(s) (' + left.work + '). Start the new mod empty, deleting them, or keep them in it?',
+    okText: 'Delete them', altText: 'Keep them',
+  });
+  if (a === null) return;
+  const r = await kit.api('do/new_mod', { name: v.name.trim(), leftover: a === 'alt' ? 'keep' : 'delete' });
+  if (r.error) { appendLog(r.error + '\n', 'err'); return; }
+  kit.setState(r.state);
+};
 $('newMod').onclick = () => kit.newMod();
 $('splashNew').onclick = () => kit.newMod();
 

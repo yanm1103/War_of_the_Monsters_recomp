@@ -349,13 +349,24 @@ class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin):
                                                       "of the mod.\n"))}
 
     def act_new_mod(self, d):
-        """{"name"} -> the mod made (or picked, when it exists) and selected; {"error"} when the name does not do."""
+        """{"name", "leftover"?} -> the mod made (or picked, when it exists) and selected; {"error"} when the name does not do;
+        {"leftover": n, "work"} when no mod of that name exists but its work folder has files ("leftover": "delete" or "keep"
+        on the next call says what to do with them)."""
         n = (d.get("name") or "").strip()
         err = modkit.new_mod_name_error(n)
         if err:
             return {"error": "\"%s\": %s." % (n, err)}
+        existed = os.path.isdir(os.path.join(self.mods, n))
+        work = modkit.work_dir(self.mods, n)
+        left = 0 if existed or not os.path.isdir(work) else sum(
+            1 for _r, _d, fs in os.walk(work) for f in fs if f != "modkit.json")
+        if left and d.get("leftover") not in ("delete", "keep"):
+            # a mod of that name was deleted by hand and its work folder stayed: the page asks what to do with it
+            return {"leftover": left, "work": work}
+        if left and d.get("leftover") == "delete":
+            shutil.rmtree(work, ignore_errors=True)
+            self.say("Deleted the %d file(s) left in %s\n" % (left, work))
         try:
-            existed = os.path.isdir(os.path.join(self.mods, n))
             os.makedirs(os.path.join(self.mods, n), exist_ok=True)
             os.makedirs(modkit.work_dir(self.mods, n), exist_ok=True)
         except OSError as ex:

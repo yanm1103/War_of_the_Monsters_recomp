@@ -99,6 +99,16 @@ export function toast(next, text, kind) {
   return t;
 }
 
+// files of a skin or a monster the mod no longer has (its folder deleted by hand): what happened and a button to clear them
+export function leftover(what, id, dir, del) {
+  const box = el('div', 'warnbox', 'There is no ' + what + '.json in ' + dir + ': the mod no longer has this ' + what + ', only its ' +
+    'files in the work folder are left. Delete them, or make the ' + what + ' again with the same id to use them.');
+  box.appendChild(button('Delete the leftover files', async () => {
+    if (await kit.confirm('Delete leftover files', 'Delete the work folder files of ' + id + '?', 'Delete')) del();
+  }));
+  return box;
+}
+
 // one group of actions: kids are buttons (or anything for the button line); state: a line under them (text or element)
 export function block(title, text, kids, state) {
   const b = el('div', 'block');

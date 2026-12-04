@@ -3,7 +3,7 @@
 // the name, camera, narrator, special rules, special, CPUs and HUD portrait; 3D model, with the check and one block per way
 // to give it a body; Stats & sounds), Duplicate / Delete.
 import { meshBlocks, currentModel } from './mesh.js';
-import { panelFrame, tabs, block, el, button, autosave } from './panel.js';
+import { panelFrame, tabs, block, el, button, autosave, leftover } from './panel.js';
 import { fightCamera } from './viewer.js';
 import { openMoves } from './moves.js';
 import { costumeRadios, skinDialog } from './skins.js';
@@ -167,7 +167,7 @@ async function monsterPanel(g, body, label) {
   label.textContent = '';
   const form = panelFrame(body, g.key, g);
   const [L, p] = await Promise.all([getLists(), kit.api('do/monster_props', { cid })]);
-  if (p.missing) { form.appendChild(el('div', 'dim', 'No monster.json in ' + p.missing)); return; }
+  if (p.missing) { form.appendChild(leftover('monster', cid, p.missing, () => kit.run('monster_delete', { cid }))); return; }
   const key = 'monsters/' + cid;
   const run = async (action, b) => { kit.workFocus = [key]; return kit.run(action, b); };
   let camOn = false, camReady = false;   // the Camera tab is showing: the 3D view looks through the fight camera

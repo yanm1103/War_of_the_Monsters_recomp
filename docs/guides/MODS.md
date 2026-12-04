@@ -62,7 +62,10 @@ a red mark on the button, while the disc or the mods folder is missing or wrong.
 `%LOCALAPPDATA%\WotM\modkit_disc\<key>\` (one folder per image; `tools/iso9660.py` reads it), and the rest works as with the folder.
 
 A mod is a project: at the top, **Your mod: [list] [+ New mod]** picks the mod (New mod creates the mod folder and its work folder,
-`<mods>/_work/<mod>/`; the name only has letters, digits, `_` and `-`, starting with a letter or digit). When you pick the mod, its files
+`<mods>/_work/<mod>/`; the name only has letters, digits, `_` and `-`, starting with a letter or digit; when the name is of a mod
+deleted by hand whose work folder stayed, it asks whether to delete those files or keep them in the new mod). A skin or a custom
+monster whose `skin.json`/`monster.json` is gone but whose files are still in the work folder shows in the list as "missing", with a
+button that deletes them. When you pick the mod, its files
 that the work folder does not have (a mod made earlier or by hand) are copied there and show up as edited; Build takes them back.
 A file removed from the work folder on purpose does not come back. The picked mod governs Extract, the right-hand list and Build; changing the mod changes the whole
 work area. Without a mod, a start screen takes the page below the header: the user's mods as a list on the left (a click opens one) and a

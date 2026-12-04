@@ -242,6 +242,9 @@ class FilesMixin:
         if key.startswith("skins/"):
             sid = key[6:]
             data = self.skin_data(sid)
+            if not data:   # files left in the work folder of a skin the mod no longer has (its folder deleted by hand)
+                return {"title": sid, "sub": "skin.json missing: files left in the work folder", "tag": "skin", "pic": None,
+                        "logo": None, "missing": True}
             mon = str(data.get("monster", "")).lower()
             c = customs.get(mon)
             pre = modkit.MONSTERS.get(mon) or (c["prefix"] if c else None)
@@ -254,6 +257,9 @@ class FilesMixin:
         if key.startswith("monsters/"):
             cid = key[9:]
             data = self.monster_data(cid)
+            if not data:   # files left in the work folder of a monster the mod no longer has
+                return {"title": cid, "sub": "monster.json missing: files left in the work folder", "tag": "monster", "pic": None,
+                        "logo": None, "missing": True}
             pre = modkit.base_prefix(data.get("base")) if isinstance(data.get("base"), str) else None
             co = data.get("costume", 0) if isinstance(data.get("costume"), int) else 0
             # the file's time in the address: a new portrait or logo is a new picture for the browser
