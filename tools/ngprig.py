@@ -168,7 +168,9 @@ def layer_anims(g, path):
         return any(abs(idle_t.get(c.idx, 0.0)) > 1e-2 for c in tc)
     m = re.match(r"[A-Z]+", os.path.basename(path).upper())
     sp_add, sp_mix = SPECIAL_BLENDS.get(m.group() if m else "", ((), ()))
-    return {an: aid for aid, _k, _st, _et, _n, an in all_anims if aid in sp_add or (aid not in sp_mix and is_layer(an))}
+    # the ids the game always adds count whatever their curves (Magmo's 140 moves a translation the idle keeps at 0)
+    return {an: aid for aid, _k, _st, _et, _n, an in all_anims
+            if aid in sp_add or (aid not in sp_mix and (aid in ngpanim.ADDITIVE_IDS or is_layer(an)))}
 
 
 class BaseInfo:
