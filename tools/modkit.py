@@ -206,7 +206,7 @@ def adopt_mod(disc, mods, mod, work=None):
                 continue
             os.makedirs(os.path.dirname(q), exist_ok=True)
             shutil.copy2(p, q)
-            ent = {"sha1": "", "adopted": True}   # sha1 vazio nunca bate: conta como editado
+            ent = {"sha1": "", "adopted": True, "built": sha1(q), "out": [rel]}   # sha1 vazio nunca bate: editado (e ja no mod)
             m = PNG_RE.match(name)
             if m:
                 trel = find_texfile(disc, m.group(1), ".RTX" if m.group(2) else ".TEX")
@@ -558,8 +558,32 @@ def _gltf_files(folder, names):
     return out
 
 
+def unbuilt(work, state=None):
+    """O que o proximo pack muda no mod: (editados que o ultimo pack nao levou como estao, levados que voltaram ao original).
+    "built" no estado e o sha1 que o pack levou; "out", o que ele escreveu no mod (caminhos relativos ao mod)."""
+    if state is None:
+        state = load_state(work)
+    todo, back = [], []
+    for root, dirs, files in os.walk(work):
+        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        src_files = _gltf_files(root, files)
+        for n in files:
+            if n.endswith(".json") or n.startswith(".") or n.lower().endswith(WORK_SRC) or n.lower() in src_files:
+                continue
+            p = os.path.join(root, n)
+            rel = os.path.relpath(p, work).replace("\\", "/")
+            ent = state["files"].get(rel, {})
+            h = sha1(p)
+            if h != ent.get("sha1") and h != ent.get("built"):
+                todo.append(rel)
+            elif h == ent.get("sha1") and ent.get("built"):
+                back.append(rel)
+    return todo, back
+
+
 def pack(disc, work, mods, mod, inject=False):
-    """Leva o que mudou na pasta de trabalho (work None = work_dir(mods, mod)) para mods/<mod>/."""
+    """Leva o que mudou na pasta de trabalho (work None = work_dir(mods, mod)) para mods/<mod>/ e tira do mod o que um pack anterior
+    levou de um arquivo que voltou ao original (revert)."""
     validate_mod_name(mod, "pack")
     if work is None:
         work = work_dir(mods, mod)
@@ -578,9 +602,11 @@ def pack(disc, work, mods, mod, inject=False):
             if old == sha1(p):
                 continue
             changed.append(rel)
-    if not changed:
+    back = unbuilt(work, state)[1]
+    if not changed and not back:
         print("nothing changed in %s since the export" % work)
         return
+    outs = {}   # rel -> o que este pack escreveu no mod por ele
     banks = {}
     for rel in sorted(changed):
         p = os.path.join(work, *rel.split("/"))
@@ -595,6 +621,7 @@ def pack(disc, work, mods, mod, inject=False):
             fitted = fit_ratio(p, os.path.join(dst, *out_rel.split("/")), orig) if orig else None
             if not fitted:
                 shutil.copy2(p, os.path.join(dst, *out_rel.split("/")))
+            outs[rel] = [out_rel]
             print("texture %s -> %s/%s%s" % (n, mod, out_rel, " (stretched to %dx%d: the game's aspect ratio, %dx%d)" % (
                 fitted + tuple(orig)) if fitted else ""))
             if inject and not d.startswith(("skins/", "monsters/")):   # PNG de skin ou custom vale so para ele
@@ -605,6 +632,7 @@ def pack(disc, work, mods, mod, inject=False):
             if mb and find_disc_ext(disc, bank_dir(d), mb.group(1), ".BNK"):
                 k = int(mb.group(3)) if mb.group(3) is not None else -1
                 banks.setdefault((d, mb.group(1)), []).append(((int(mb.group(2)), k), p))
+                outs[rel] = [os.path.relpath(os.path.join(dst, *d.split("/"), mb.group(1).upper() + ".BNK"), dst).replace("\\", "/")]
                 continue
             stem = os.path.splitext(n)[0]
             for ext in (".VPK", ".VAG"):
@@ -622,6 +650,7 @@ def pack(disc, work, mods, mod, inject=False):
                     else:
                         snd989.write_vag(out, rate, snd989.to_channels(chans, 1)[0])
                     print("sound %s -> %s/%s" % (n, mod, os.path.relpath(out, dst).replace("\\", "/")))
+                    outs[rel] = [os.path.relpath(out, dst).replace("\\", "/")]
                     break
             else:
                 print("WARNING: %s does not match any .VPK/.VAG/.BNK on the disc; skipped" % rel)
@@ -629,6 +658,7 @@ def pack(disc, work, mods, mod, inject=False):
         out = os.path.join(dst, *rel.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copy2(p, out)
+        outs[rel] = [rel]
         print("file %s -> %s/%s (as is)" % (rel, mod, rel))
     for (d, stem), sounds in sorted(banks.items()):
         src = find_disc_ext(disc, bank_dir(d), stem, ".BNK")
@@ -645,6 +675,22 @@ def pack(disc, work, mods, mod, inject=False):
             os.replace(tmp, out)
             cur = out
         print("bank %s.BNK: %d sound(s) replaced -> %s" % (stem.upper(), len(sounds), os.path.relpath(out, mods)))
+    written = {o.lower() for v in outs.values() for o in v}
+    for rel in back:   # levado antes e revertido: o mod volta a usar o do disco (um banco que ainda tem sons editados foi refeito acima)
+        ent = state["files"][rel]
+        for o in ent.get("out", []):
+            q = os.path.join(dst, *o.split("/"))
+            if o.lower() not in written and os.path.isfile(q):
+                os.remove(q)
+                print("removed %s/%s: %s is back to the original" % (mod, o, rel))
+        ent.pop("built", None)
+        ent.pop("out", None)
+    for rel in changed:
+        p = os.path.join(work, *rel.split("/"))
+        ent = state["files"].setdefault(rel, {})
+        ent["built"] = sha1(p)
+        ent["out"] = outs.get(rel, [])
+    save_state(work, state)
     print("mod in %s" % dst)
 
 

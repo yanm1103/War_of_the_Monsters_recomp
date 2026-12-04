@@ -26,9 +26,14 @@ const ext = rel => (rel.match(/\.[^./]+$/) || [''])[0].toLowerCase();
 
 const STATES = {   // the state column's hint
   original: 'As it is on the disc: Build leaves it out',
-  edited: 'Changed since it was extracted: the next Build sends it to the mod',
+  edited: 'Changed since it was extracted, and in the mod as it is (the last Build sent it)',
   source: 'Stays in the work folder: Build does not send it to the game',
+  build: 'Changed since the last Build: the game has the old one until [Build mod]',
+  unbuild: 'Back to the original after a Build: the mod still has the edited one until [Build mod] takes it out',
 };
+// the state column: "to build" for what the next Build changes in the mod (the server's "pending")
+const stateOf = f => f.pending ? (f.state === 'edited' ? 'build' : 'unbuild') : f.state;
+const STATE_TEXT = { build: 'to build', unbuild: 'to build' };
 // the sections of a group's files (the server's "section"): key, heading, what happens to them. The game files start closed.
 const SECTIONS = [
   ['edit', 'Textures and sounds', 'edit these; Build sends the ones you changed'],
@@ -130,6 +135,7 @@ function render() {
     const gid = 'grp:' + g.key;
     rows.push({ id: gid, group: g });
     const ne = g.files.filter(f => f.state === 'edited').length;
+    const np = g.files.filter(f => f.pending).length;
     const d = document.createElement('div');
     d.className = 'row group' + (sel.has(gid) ? ' sel' : '') + (ne ? ' edited' : '');
     d.dataset.id = gid;
@@ -153,7 +159,11 @@ function render() {
       contextMenu({ preventDefault() {}, clientX: r.left, clientY: r.bottom + 2 });
     };
     d.append(a, groupPic(g), tx);
-    if (ne) d.appendChild(el('span', 'chip ed', ne + ' edited'));
+    if (np) {
+      const c = el('span', 'chip pend', np + ' to build');
+      c.title = 'Changes the game does not have yet: [Build mod] sends them to the mod';
+      d.appendChild(c);
+    } else if (ne) d.appendChild(el('span', 'chip ed', ne + ' edited'));
     d.append(el('span', 'chip ' + (g.tag || 'files'), TAGS[g.tag] || 'Files'), more);
     box.appendChild(d);
     if (!open.has(g.key)) continue;
@@ -169,7 +179,7 @@ function render() {
       if (f instanceof HTMLElement) { box.appendChild(f); continue; }
       rows.push({ id: f.rel, group: g, file: f });
       const r = document.createElement('div');
-      r.className = 'row' + (sel.has(f.rel) ? ' sel' : '') + (f.state === 'edited' ? ' edited' : '');
+      r.className = 'row' + (sel.has(f.rel) ? ' sel' : '') + (f.state === 'edited' ? ' edited' : '') + (f.pending ? ' pend' : '');
       r.dataset.id = f.rel;
       r.style.paddingLeft = '40px';
       let th;
@@ -187,8 +197,8 @@ function render() {
       i.textContent = f.info;
       const st = document.createElement('span');
       st.className = 'st';
-      st.textContent = f.state;
-      st.title = STATES[f.state] || '';
+      st.textContent = STATE_TEXT[stateOf(f)] || f.state;
+      st.title = STATES[stateOf(f)] || '';
       r.append(th, n, i, st);
       box.appendChild(r);
     }
@@ -196,6 +206,15 @@ function render() {
   if (!data.groups.length && kit.state && kit.state.mod)
     box.appendChild(el('div', 'empty', $('onlyEdited').checked ? 'No edited files yet.' : 'Nothing here yet: extract something from the disc on the left.'));
   box.scrollTop = top;
+}
+// [Build mod] says when the game lacks changes of the work folder: a count over it and a glow
+function buildMark(n) {
+  const b = $('build');
+  b.classList.toggle('pending', n > 0);
+  b.dataset.pending = n > 0 ? String(n) : '';
+  b.title = n > 0 ? n + ' change(s) the game does not have yet: Build mod sends them to the mod' :
+    'Put your changes into the mod; start the game to play them';
+  if (n > 0) $('status').textContent += ' · ' + n + ' not built';
 }
 function paintSel() {
   for (const d of $('workTree').children) if (d.dataset.id) d.classList.toggle('sel', sel.has(d.dataset.id));
@@ -235,6 +254,7 @@ async function load(focus, listOnly) {   // listOnly: the rows again, the previe
     if (g) sel.set([g.kind !== 'file' || !g.files.length ? 'grp:' + g.key : g.files[0].rel]);
   } else if (data.groups.length === 1 && !open.size) open.add(data.groups[0].key);
   $('status').textContent = data.status || '';
+  buildMark(data.pending || 0);
   render();
   if (focus) {
     const d = [...$('workTree').children].find(x => x.classList.contains('sel'));
@@ -503,6 +523,12 @@ export function initWork() {
   box.addEventListener('keydown', e => { if (e.key === 'Delete') removeSelected(); });
   document.addEventListener('mousedown', e => { if (!e.target.closest('#menu')) hideMenu(); });
   window.addEventListener('blur', hideMenu);
+  let lastFocus = 0;
+  window.addEventListener('focus', () => {   // back from an image or sound editor: its saves show as "to build"
+    if (Date.now() - lastFocus < 3000 || !(kit.state && kit.state.mod) || (kit.state && kit.state.busy)) return;
+    lastFocus = Date.now();
+    load(null, true);
+  });
   $('refreshWork').onclick = () => load();
   $('onlyEdited').onchange = () => load();
   $('pvOpen').onclick = () => openSelected();

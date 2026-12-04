@@ -320,13 +320,15 @@ class FilesMixin:
 
     def act_work(self, d):
         """The work folder in groups: {"groups": [{"key", "label", "kind", "costume", "files": [{"rel", "name", "info",
-        "state", "mtime"}]}], "total", "edited"}. edited_only: only the edited files."""
+        "state", "mtime", "pending"}]}], "total", "edited", "pending"}. edited_only: only the edited files. pending: what the next
+        Build changes in the mod (modkit.unbuilt: edited since the last Build, or reverted after it)."""
         work = self.work()
         if not work:
             return {"groups": [], "total": 0, "edited": 0, "status": "no mod picked"}
         if not os.path.isdir(work):
             return {"groups": [], "total": 0, "edited": 0, "status": "work folder is empty"}
         state = modkit.load_state(work)["files"]
+        pend = set()
         customs = modkit.find_customs(self.mods)
         groups = {"skins/" + sid: [] for sid in modkit.list_skins(self.mods, self.mod)}
         groups.update({"monsters/" + cid: [] for cid in modkit.list_mod_monsters(self.mods, self.mod)})
@@ -339,21 +341,27 @@ class FilesMixin:
                 p = os.path.join(root, n)
                 rel = os.path.relpath(p, work).replace("\\", "/")
                 src = n.lower().endswith(modkit.WORK_SRC)   # a source (.glb, .blend, .psd...): stays in the work folder
-                edited = not src and state.get(rel, {}).get("sha1") != modkit.sha1(p)
+                ent = state.get(rel, {})
+                h = None if src else modkit.sha1(p)
+                edited = not src and ent.get("sha1") != h
+                if not src and (h != ent.get("built") if edited else bool(ent.get("built"))):
+                    pend.add(rel)   # as modkit.unbuilt: edited since the last Build, or reverted after it
                 total += 1
                 edited_total += edited
-                if d.get("edited_only") and not edited:
+                if d.get("edited_only") and not edited and rel not in pend:
                     continue
                 groups.setdefault(group_of(rel), []).append({
                     "rel": rel, "name": n, "info": file_info(p), "mtime": int(os.path.getmtime(p)),
-                    "state": "source" if src else "edited" if edited else "original", "section": file_section(n, src)})
+                    "state": "source" if src else "edited" if edited else "original", "section": file_section(n, src),
+                    "pending": rel in pend})
         out = []
         for key in sorted(groups, key=lambda k: (not k.startswith("monsters/"), not k.startswith("skins/"), k)):
             kind = "monster" if key.startswith("monsters/") else "skin" if key.startswith("skins/") else "file"
             out.append({"key": key, "label": self.group_label(key, customs), "kind": kind,
                         "costume": bool(costume_of_group(key)), "costume_info": costume_of_group(key, bosses=True), "custom_base": bool(costume_of_group(key, bosses=True)),
                         "files": groups[key], **self.group_view(key, customs)})
-        return {"groups": out, "total": total, "edited": edited_total, "status": "%d file(s), %d edited" % (total, edited_total)}
+        return {"groups": out, "total": total, "edited": edited_total, "pending": len(pend),
+                "status": "%d file(s), %d edited" % (total, edited_total)}
 
     def work_path(self, rel):
         """A work folder file from its relative path, or SystemExit when it is outside the folder."""

@@ -190,6 +190,14 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font: 400 12.
 .chip.costume { color: #d7c2ff; border-color: rgba(170, 140, 255, .45); }
 .chip.level { color: #9fe39f; border-color: rgba(90, 200, 90, .45); }
 .chip.ed { color: var(--warn); border-color: rgba(255, 191, 60, .5); }
+.chip.pend { color: #ff8f6b; border-color: rgba(255, 110, 70, .6); }
+.work .row.pend .st { color: #ff8f6b; }
+#build { position: relative; }
+#build.pending { box-shadow: 0 0 0 2px rgba(255, 110, 70, .55), 0 0 18px rgba(255, 120, 60, .55); animation: buildpulse 2s ease-in-out infinite; }
+#build.pending::after { content: attr(data-pending); position: absolute; top: -7px; right: -4px; min-width: 20px; height: 20px;
+  padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: #e5432b; color: #fff; font: 700 11px/20px var(--ui);
+  letter-spacing: 0; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+@keyframes buildpulse { 50% { box-shadow: 0 0 0 2px rgba(255, 110, 70, .3), 0 0 8px rgba(255, 120, 60, .25); } }
 .row .more { flex: none; visibility: hidden; padding: 2px 8px; font-size: 16px; letter-spacing: 0; line-height: 1; }
 .row:hover .more, .row.sel .more { visibility: visible; }
 .work .row.edited .lbl, .work .row.edited .st { color: var(--warn); }

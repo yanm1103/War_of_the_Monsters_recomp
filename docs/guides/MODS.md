@@ -88,7 +88,7 @@ back. Click the number again to bring it back; the choice is kept in this browse
    file names); Ctrl/Shift pick several; double click or **Extract to my mod**.
 2. **Edit <mod>** (right): one group per disc file, skin or custom monster, each with its picture, name, kind (Skin, Monster,
    Costume, Level, Sounds...), file count and edited count; the **⋯** button on a group opens the same menu as the right click. After
-   extracting, the new group opens and the others close. Thumbnails (a file without one shows an icon and a word for its kind: Model, Source, Textures, Sound, Voice, Stats, AI), size and state ("edited" = changed since extraction, it goes in the next Build; "source" = a `.glb`/`.gltf`/`.blend` or an image editor's project (`.psd`, `.xcf`, `.kra`, `.pdn`), which stays in the work folder and Build skips; clicking a file says what it is). An open group with more than one kind of file splits them under three headings: **Textures and sounds** (what you edit), **Game files** (already in the game's format, made or copied by the kit; closed at first) and **Sources**. A texture the export could not
+   extracting, the new group opens and the others close. Thumbnails (a file without one shows an icon and a word for its kind: Model, Source, Textures, Sound, Voice, Stats, AI), size and state ("edited" = changed since extraction and in the mod as the last Build sent it; "to build" = what the next Build changes in the mod: a file changed since the last Build, or one reverted after it, whose edited copy the Build takes out of the mod; "source" = a `.glb`/`.gltf`/`.blend` or an image editor's project (`.psd`, `.xcf`, `.kra`, `.pdn`), which stays in the work folder and Build skips; clicking a file says what it is). An open group with more than one kind of file splits them under three headings: **Textures and sounds** (what you edit), **Game files** (already in the game's format, made or copied by the kit; closed at first) and **Sources**. A texture the export could not
    color comes out gray with `_sempaleta` in the name; `pack` writes it without the suffix (the game accepts both). Preview
    of the image (with a checkerboard behind the alpha) or the sound's waveform (at most 200 pixels tall); a file with nothing to draw
    (`.TEX`, `.PTR`, `.CHR`...) shows only what it is. A sound plays in the page itself on click ("play sounds on click" turns it off)
@@ -110,6 +110,10 @@ back. Click the number again to bring it back; the choice is kept in this browse
    **Save to folder...** (copies the selected files, or the whole group, to a folder) and Remove (the Del key too). Clicking a
    section only selects it: open and play apply only to files picked one by one; on a section, right click saves or removes everything.
 3. **Build and play** (bottom left): **Build mod** (`pack` of the picked mod), **Check mods**, **Mods folder** and **Work folder**.
+   **Build mod** glows with a count while the work folder has changes the mod lacks (the "to build" files; the list comes again when
+   the kit's window gets the focus back, after saving in an image or sound editor). Only work folder files wait for the Build: what a
+   panel saves (names, camera, narrator, special, a custom's HUD portrait and logo, a skin's settings) is written in the mod at once.
+   `pack` records in `modkit.json` what it sent for each file ("built", its sha1, and "out", what it wrote in the mod).
    **Messages** (the log) sits next to it, with a divider above you can drag up and down (its height is kept by the browser). One task
    runs at a time; the buttons of the others wait for it.
 
