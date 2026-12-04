@@ -542,6 +542,20 @@ details.special summary { cursor: pointer; font: 600 12px var(--ui); letter-spac
 .mvlm > .mvveil { grid-column: 2; grid-row: 1; }
 .mvright .v3d { flex: 1 1 auto; height: auto; min-height: 0; }
 .mvfoot { margin-top: 18px; }
+/* the full-screen Portrait view (portrait.js, openPortrait): the model in a square over black on the left, the portrait on the right */
+.ptgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 40%); gap: 18px; }
+.ptleft { display: flex; flex-direction: column; gap: 6px; min-height: 0; align-items: center; }
+.ptleft > .animbar, .ptleft > .dim { width: min(100%, 720px); }
+.v3d.ptbox { flex: 1 1 auto; height: auto; width: auto; min-height: 0; max-width: 100%; aspect-ratio: 1; background: #000; }
+.ptright { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+.ptright h5 { margin: 0; }
+.ptout { width: 100%; height: auto; border: 1px solid var(--line2); border-radius: 4px; }
+.ptsmall { width: 128px; height: 64px; border: 1px solid var(--line2); }
+.ptlabels { display: grid; grid-template-columns: 1fr 1fr; color: var(--dim); font: 12px var(--text); text-align: center; }
+.ptopt { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; }
+.ptopt input[type=range] { width: 100%; }
+.hudmake { display: block; margin-top: 4px; color: var(--orange2); cursor: pointer; font: 13px var(--text); background: none; border: 0; padding: 0; }
+.hudmake:hover { text-decoration: underline; box-shadow: none; color: #fff; }
 /* what the fields do not show about the picked move: plain lines, a label and its value */
 .mvfacts { margin-bottom: 4px; font: 13px/1.5 var(--text); }
 .mvfacts .fact { display: flex; gap: 14px; }

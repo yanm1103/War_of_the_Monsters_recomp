@@ -4,6 +4,7 @@
 import { meshBlocks, currentModel } from './mesh.js';
 import { panelFrame, tabs, block, button, autosave, leftover } from './panel.js';
 import { pic } from './disc.js';
+import { openPortrait } from './portrait.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -188,7 +189,20 @@ async function skinPanel(g, body, label) {
   ai.checked = !!d.ai;
   const aiL = el('label', 'check');
   aiL.append(ai, document.createTextNode(' CPUs may pick this skin'));
-  const [tSet, tModel] = tabs(form, ['Settings', '3D model'], 'wotm.skinTab');
+  // the Portrait tab is not a page: it opens the full-screen Portrait view (portrait.js), and closing it goes back to the last tab
+  let lastTab = null, opening = false, ready = false;
+  const pages = tabs(form, ['Settings', 'Portrait', '3D model'], 'wotm.skinTab', async t => {
+    if (t !== 'Portrait') { lastTab = t; return; }
+    if (!ready) { queueMicrotask(() => pages.show('Settings')); return; }   // remembered from the last session: not by itself
+    if (opening) return;
+    opening = true;
+    const made = await openPortrait({ args: { sid }, group: g.key, g, restore: () => form.restore3d() });
+    opening = false;
+    pages.show(lastTab || 'Settings');
+    if (made) kit.work.reload(['skins/' + sid]);   // the new portrait in Settings
+  });
+  const [tSet, , tModel] = pages;
+  ready = true;
   const baseRow = row('Base costume', baseBox);
   baseRow.title = 'The disc costume the skin is made on: whatever its folder does not bring (model, textures) and its sounds.';
   let savedBase = radios.value();
@@ -221,7 +235,9 @@ async function skinPanel(g, body, label) {
   const logoRow = row('Name logo', logo);
   logoRow.title = 'The name drawn as a picture, shown under the model in the select screen and in the save list in place of the ' +
     'monster\'s logo when this skin is chosen.';
-  tSet.append(row('HUD portrait', hud), logoRow);
+  const hudMake = button('or create it from the model →', () => pages.show('Portrait'), 'hudmake');
+  hudMake.title = 'Frame the 3D model as you want it: the portrait is made from it, over black with the white outline.';
+  tSet.append(row('HUD portrait', hud), row('', hudMake), logoRow);
   if (p.custom && p.custom_model && !p.own_model) {   // a custom with a model of its own, a skin without: the game shows the base's
     tSet.prepend(el('div', 'warnbox', 'This skin has no 3D model of its own, so in the game it shows the base type\'s disc ' +
       'costume, not ' + (p.custom_name || 'the custom monster') + '. Copy its model to start from it (the skin\'s PNGs are replaced).'));

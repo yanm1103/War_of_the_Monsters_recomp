@@ -18,6 +18,7 @@ Plano aprovado em `docs/investigacoes/2026-11-22/plano_malha_kit.md`. Dois camin
 ## Mod kit
 - **Aba Moves do kit, o que falta:** ver no jogo um soco editado no kit (dano do passo 1): o butt slam e o sopro editados já apareceram no treino, mas a IA do teste só usou objetos e o sopro. Os quadros da aba são estimados da animação; o treino mede outros (varia com interrupções, blend e a IA). Contexto em `docs/investigacoes/2026-11-22/melhorias_mod_kit_respostas.md` (dúvida 4).
 - **Tutorial do Oozaru (dono):** o dono grava a criação do Oozaru como skin do Congar (Check model e Import rigged model com o `.gltf`; o mapa automático acha os ossos pela forma). Modelo em `C:/Users/TwistZero/Videos/WotM_tutorial/Oozaru` (`chara012_1p` já com as faces corrigidas; `1p_dmg`, `2p`, `2p_dmg` ainda invertidas).
+- **Lens flares nos monstros de mod (depois):** no kit, acrescentar, mudar e mover os lens flares que os monstros usam (os olhos do Robo-47, por exemplo): nós `LIGHT` do hier do `.NGP` (`docs/FORMATS.md`, lidos a cada quadro), desenhados por `native/wotm_fx.hpp`. Começar por listar os `LIGHT` de cada monstro do disco (osso, posição, cor, tamanho).
 - **Kit no Linux:** conferir o kit no navegador no Linux (abrir o navegador, diálogos de arquivo por zenity ou kdialog) e decidir se ele entra no AppImage.
 
 ## Ferramentas de desenvolvimento (conferir por número, não na tela)

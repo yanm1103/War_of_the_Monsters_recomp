@@ -6,6 +6,7 @@ import { meshBlocks, currentModel } from './mesh.js';
 import { panelFrame, tabs, block, el, button, autosave, leftover } from './panel.js';
 import { fightCamera } from './viewer.js';
 import { openMoves } from './moves.js';
+import { openPortrait } from './portrait.js';
 import { costumeRadios, skinDialog } from './skins.js';
 
 const $ = id => document.getElementById(id);
@@ -174,7 +175,18 @@ async function monsterPanel(g, body, label) {
   // The Moves tab is not a page: picking it opens the full-screen Moves view (moves.js) over the panel, and closing that view
   // goes back to the tab that was open. The 3D renderer is lent to the view and put back in the panel when it closes.
   let lastTab = null, opening = false, ready = false;
-  const pages = tabs(form, ['Settings', 'Camera', 'Moves', '3D model', 'Stats & sounds'], 'wotm.monsterTab', async t => {
+  const pages = tabs(form, ['Settings', 'Camera', 'Moves', 'Portrait', '3D model', 'Stats & sounds'], 'wotm.monsterTab', async t => {
+    if (t === 'Portrait') {   // the same as Moves: a full-screen view (portrait.js), and back to the last tab
+      if (!ready) { queueMicrotask(() => pages.show('Settings')); return; }
+      if (opening) return;
+      opening = true;
+      fightCamera(null);
+      const made = await openPortrait({ args: { cid }, group: g.key, g, restore: () => form.restore3d() });
+      opening = false;
+      pages.show(lastTab || 'Settings');
+      if (made) kit.work.reload([key]);   // the new portrait in Settings
+      return;
+    }
     if (t === 'Moves') {
       if (!ready) { queueMicrotask(() => pages.show('Settings')); return; }   // the last tab of the previous session was Moves: do not open it by itself
       if (opening) return;
@@ -191,7 +203,7 @@ async function monsterPanel(g, body, label) {
     camOn = t === 'Camera';
     if (camOn) { if (camReady) showFightCam(); } else fightCamera(null);
   });
-  const [tSet, tCam, , tModel, tStats] = pages;
+  const [tSet, tCam, , , tModel, tStats] = pages;
 
   // Settings
   const name = el('input');
@@ -212,6 +224,8 @@ async function monsterPanel(g, body, label) {
     if (f) run('portrait_set', { cid, path: f });
   }));
   if (p.portrait) hud.appendChild(button('Remove', async () => { await kit.api('do/portrait_remove', { cid }); kit.work.reload([key]); }));
+  const hudMake = button('or create it from the model →', () => pages.show('Portrait'), 'hudmake');
+  hudMake.title = 'Frame the 3D model as you want it: the portrait is made from it, over black with the white outline.';
   // the name logo of the select screen and the save list ("logo" of monster.json)
   const logo = el('div', 'inline');
   if (p.logo_ok) { const im = el('img', 'hud logo'); im.src = 'api/hud?logo=1&cid=' + encodeURIComponent(cid) + '&t=' + Date.now(); logo.appendChild(im); }
@@ -253,7 +267,7 @@ async function monsterPanel(g, body, label) {
 
   tSet.append(row('Base', el('span', '', p.base)), row('Name', name),
     tip(row('Narrator', narr), 'Narrator'), tip(row('Special move', special), 'Special move'),
-    row('', aiL), row('HUD portrait', hud), tip(row('Name logo', logo), 'Name logo'), row('Appearance', el('span', 'dim', p.look)),
+    row('', aiL), row('HUD portrait', hud), row('', hudMake), tip(row('Name logo', logo), 'Name logo'), row('Appearance', el('span', 'dim', p.look)),
     row('', status), row('', sb));
   if (p.kind) tSet.insertBefore(tip(row('Special rules', el('span', '', p.kind)), 'Special rules'), status.parentElement);
 

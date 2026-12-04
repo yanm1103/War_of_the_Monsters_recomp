@@ -409,6 +409,11 @@ export async function animBar(el, group, stillUrl, opts = {}) {
   play.rate = 1;
   return bar;
 }
+// the Portrait view (portrait.js): the canvas the model is drawn on (kept between frames: preserveDrawingBuffer), and the wheel
+// zooming toward the pointer, so a face can be framed by zooming onto it
+export function viewCanvas() { return renderer ? renderer.domElement : null; }
+export function zoomToCursor(on) { if (controls) controls.zoomToCursor = !!on; }
+
 window.kitViewer = {
   shown: () => !!current && !!box && box.isConnected,
   playing: () => ({ dur: play.dur, t: play.t, mixer: !!play.mixer, id: play.id, rate: play.rate }),   // (for tests)
