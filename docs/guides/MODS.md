@@ -27,8 +27,8 @@ leaves them out of the zip.
 **Project mods** live in `mods/<mod>/` at the repo root: Goliath Prime (`mods/Goliath Prime/`), Cerebulon (`mods/Cerebulon/`),
 Godzilla (prototype) (`mods/Godzilla/`), Godzilla 2000 and Godzilla 90s (`mods/Godzilla 2000/`, `mods/Godzilla 90s/`, from *Godzilla: Save the Earth*), CJ (`mods/CJ/`) and the "Recompiled" logo of the intro (`mods/recompiled_logo/`). A project mod carries everything it needs
 to run, including models and sounds from other games and the files the game loads built on top of the disc's (`.NGP`, `.PTR`, `.TEX`,
-`.RTX`, `.BNK`, edited disc textures). The sources it was made from (models, rigs, conversion scripts, WAVs) live in
-`mods/_<name>_src/` (Godzilla: `mods/_godzilla_src/`, `_godzilla1954_src/`, `_godzilla2000_src/`; Godzilla 2000: `mods/_godzilla2000_ste_src/`; CJ: `mods/_cj_src/`). Mecha is the exception:
+`.RTX`, `.BNK`, edited disc textures). The sources it was made from (models, rigs, conversion scripts, WAVs) stay out of the
+repo: `mods/_<name>_src/` is ignored by git and lives only on the machine of whoever made the mod. Mecha is the exception:
 `tools/mechamon.py` builds its files from the disc, so only its `monster.json` is in the repo.
 `tools/sync_mods.ps1` mirrors each folder of `mods/` to `<runtime>\discroot\mods\` (`run_live.ps1` calls it on every boot and
 `setup_runtime.ps1` on install; `WOTM_RECOMP_DIR` or `.wotm_recomp_dir` give the runtime). Only the folders that exist in the repo are
@@ -298,8 +298,7 @@ game's (hand and foot contacts: footsteps, dust, splashes). The game plays an an
 that id: for a custom monster, the punch table of its own `.CHR` (`files/`, above) picks the animation of each punch, and
 `python tools/chr_punch.py <file.CHR> <pos> <type> <id>` changes it (`pos` and `type` as `tools/chr_dump.py` prints them);
 `python tools/chr_moves.py <moves.json> <base.CHR> --ngp <model.NGP> --out <file.CHR>` writes the whole table from a move list
-(animation, speed, hit window, damage, locators, knockback and the chain of each attack type; format in the tool's help,
-example in `mods/_godzilla2000_ste_src/moves.json`). The
+(animation, speed, hit window, damage, locators, knockback and the chain of each attack type; format in the tool's help). The
 hit window of the slot is a fraction of the animation, so it follows a longer or shorter one. `WOTM_ANIMLOG=1` logs every
 animation a monster of the fight starts (`[anim] 2401 m0 fire_togera tipo 3 anim 299 (transition)`).
 

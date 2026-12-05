@@ -96,7 +96,7 @@ Copy-Item (Join-Path $editorDist 'WotM_LevelEditor.exe') $stage
 # mods: os arquivos que o git rastreia em mods\ e os quatro do Mecha gerados do disco (tools/mechamon.py; no .gitignore)
 $mecha = 'mods/Mecha/monsters/mecha/files'
 $mechaFiles = 'MECHA.NGP', 'MECHA.PTR', 'MECHA.TEX', 'MECHA.RTX' | ForEach-Object { "$mecha/$_" }
-# fora do zip: as pastas mods/_<nome>_src (rigs, scripts de conversao, WAVs de origem): so o repo precisa delas; e os mods de teste
+# fora do zip: as pastas mods/_<nome>_src (rigs, scripts de conversao, WAVs de origem): ficam so na maquina de quem fez o mod (fora do repo); e os mods de teste
 # (mod.json com "test": true, MODS.md), que nao sao para o jogador
 $testMods = @(Get-ChildItem (Join-Path $repo 'mods') -Directory | Where-Object {
     $js = Join-Path $_.FullName 'mod.json'
