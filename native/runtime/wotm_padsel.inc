@@ -42,8 +42,11 @@
 #include "wotm_training.h"   // TRAINING: telas 12 e 15 puladas (changeScreenHook)
 #include "wotm_arcade.h"     // ARCADE: telas 12, 15 e 8 puladas (changeScreenHook)
 #include "wotm_lms.h"        // LAST MONSTER STANDING: desarmado no menu principal
+#include <atomic>
 #include <chrono>
+#include <mutex>
 #include <random>
+#include <thread>
 
 void wotmMultiSetCostume(int player, uint32_t costume);   // wotm_split4.inc: traje dos jogadores 3 e 4 (o Shell so tem lugar para 2)
 void wotmElimSetStart(int player, uint32_t sel);          // wotm_modes4.inc: monstro inicial de cada jogador na eliminacao
@@ -2902,8 +2905,12 @@ static const char *customName(int k)
     return buf;
 }
 
-// Lista dos customs dentro do quadro p: uma linha por custom (nome; embaixo o mod, as skins e, no quadro de CPU, "PLAYERS ONLY" nos
-// sem "ai"), a acesa na cor do jogador. Com mais linhas do que cabem, uma janela em volta da acesa com setas nas pontas.
+static Texture2D customThumb(int k, bool &pending);
+static void startCustomThumbs();
+
+// Lista dos customs dentro do quadro p: uma linha por custom (o retrato a esquerda, customThumb; o nome; embaixo o mod, as skins e,
+// no quadro de CPU, "PLAYERS ONLY" nos sem "ai"), a acesa na cor do jogador. Com mais linhas do que cabem, uma janela em volta da
+// acesa com setas nas pontas.
 static void drawCustomList(const View &v, int p, float x, float y, float boxW, float boxH, Color c)
 {
     const auto &cs = wotm::mods::Registry::get().customs();
@@ -2925,7 +2932,23 @@ static void drawCustomList(const View &v, int p, float x, float y, float boxW, f
         DrawRectangleRounded(row, 0.3f, 6, on ? Color{c.r, c.g, c.b, 225} : Color{40, 36, 32, 220});
         if (on)
             DrawRectangleRoundedLinesEx(row, 0.3f, 6, 3.f, kName);
-        outlined(customName(k), cx, ry + rowH * 0.35f, rowH * 0.40f, row.width * 0.92f, blocked ? kOff : kName);
+        // o retrato: um quadrado da altura da linha, na ponta esquerda; o texto centrado no que sobra a direita
+        const float side = rowH * 0.80f, pad = (rowH - side) * 0.5f;
+        const Rectangle sq{row.x + pad * 1.6f, ry + pad, side, side};
+        DrawRectangleRec(Rectangle{sq.x - 2.f, sq.y - 2.f, sq.width + 4.f, sq.height + 4.f}, Color{10, 6, 2, 255});
+        bool pending = false;
+        if (const Texture2D t = customThumb(k, pending); t.id)
+            DrawTexturePro(t, Rectangle{0.f, 0.f, float(t.width), float(t.height)}, sq, Vector2{0.f, 0.f}, 0.f,
+                           blocked ? Color{90, 85, 80, 255} : on ? WHITE : Color{200, 192, 180, 255});
+        else
+        {
+            DrawRectangleGradientV(int(sq.x), int(sq.y), int(sq.width), int(sq.height), Color{60, 40, 28, 255}, Color{24, 14, 8, 255});
+            const char ini[2] = {customName(k)[0], 0};
+            if (!pending)   // chefe sem PNG: a inicial (com o PNG ainda em leitura, so o quadro)
+                outlined(ini, sq.x + side * 0.5f, sq.y + side * 0.5f, side * 0.55f, side * 0.9f, blocked ? kOff : kSub);
+        }
+        const float tx0 = sq.x + side + pad * 1.6f, tw = row.x + row.width - tx0 - pad, tcx = tx0 + tw * 0.5f;
+        outlined(customName(k), tcx, ry + rowH * 0.35f, rowH * 0.40f, tw * 0.96f, blocked ? kOff : kName);
         const size_t skins = wotm::mods::Registry::get().customCostumes(cu).size() - 1;
         std::string sub = "MOD " + cu.mod;
         if (skins)
@@ -2933,7 +2956,7 @@ static void drawCustomList(const View &v, int p, float x, float y, float boxW, f
         if (blocked)
             sub += "  -  PLAYERS ONLY";
         for (char &ch : sub) ch = char(std::toupper(static_cast<unsigned char>(ch)));
-        outlined(sub.c_str(), cx, ry + rowH * 0.75f, rowH * 0.27f, row.width * 0.9f, blocked ? kOff : on ? kName : kSub);
+        outlined(sub.c_str(), tcx, ry + rowH * 0.75f, rowH * 0.27f, tw * 0.96f, blocked ? kOff : on ? kName : kSub);
     }
     if (first + shown < n)
         DrawTriangle(Vector2{cx - arrow, ry}, Vector2{cx, ry + arrow}, Vector2{cx + arrow, ry}, kName);
@@ -2957,6 +2980,7 @@ static void drawSelect(const View &v)
     // fundo do quadro como o do jogo: reto, 80% opaco, de #1B0E0C em cima a #6F372B embaixo
     const Color kBoxTop{0x1B, 0x0E, 0x0C, 204}, kBoxBottom{0x6F, 0x37, 0x2B, 204};
     loadPortraits();
+    startCustomThumbs();   // os retratos da lista dos customs, lidos numa thread antes de alguem abrir a lista
     for (int p = 0; p < v.selPlayers; ++p)
     {
         const Color c = v.selColor[p] >= 0 ? kPlayerColors[v.selColor[p] % kMaxPlayers] : kCpu;
@@ -3247,6 +3271,106 @@ static void loadPortraits()
     if (g_menuDigits.px.empty() || g_menuCpu.px.empty())
         std::fprintf(stderr, "[padsel] selecao: letras do menu (SHELL t%d/t%d) nao lidas; rotulos em texto\n", kMenuDigitsTex, kMenuCpuTex);
     std::fprintf(stderr, "[padsel] barra de monstros: %d de %zu retratos\n", n, std::size(kPortraits));
+}
+
+// Retratos da lista dos customs: o rosto normal do "portrait" do monster.json (a metade esquerda do PNG 2:1 do HUD; outra proporcao,
+// o quadrado do meio), reduzido a 128x128. Ler um PNG 512x256 custa ~13 ms (um quadro quase inteiro): uma thread os le todos,
+// em ordem, assim que a selecao abre (startCustomThumbs), e a janela so sobe a imagem pronta para a GPU (customThumb).
+namespace customthumbs {
+struct Slot { Image img{}; Texture2D tex{}; bool ready = false; bool uploaded = false; };
+static std::vector<Slot> g_slots;   // um por custom; img e ready sob g_mutex (a thread escreve, a janela le)
+static std::mutex g_mutex;
+static std::atomic<bool> g_started{false};
+
+static Image decode(const wotm::mods::Custom &cu)
+{
+    Image img = LoadImage(cu.portrait.string().c_str());
+    if (!img.data || img.width <= 0 || img.height <= 0)
+    {
+        std::fprintf(stderr, "[padsel] lista de customs: retrato de %s (%s) nao lido\n", cu.id.c_str(), cu.portrait.string().c_str());
+        if (img.data)
+            UnloadImage(img);
+        return Image{};
+    }
+    const bool wide = img.width >= 2 * img.height;
+    const int s = std::min(img.height, wide ? img.width / 2 : img.width);
+    ImageCrop(&img, Rectangle{float(wide ? 0 : (img.width - s) / 2), float((img.height - s) / 2), float(s), float(s)});
+    if (s > 128)
+        ImageResize(&img, 128, 128);
+    ImageFlipVertical(&img);   // o PNG do retrato fica na ordem da textura do .RTX, de cabeca para baixo (o HUD a vira ao desenhar)
+    return img;
+}
+} // namespace customthumbs
+
+// Comeca a ler os retratos dos customs (uma vez; thread da janela, na primeira tela de selecao). O registro so muda antes do boot.
+static void startCustomThumbs()
+{
+    namespace ct = customthumbs;
+    if (ct::g_started.exchange(true))
+        return;
+    const auto &cs = wotm::mods::Registry::get().customs();
+    ct::g_slots.resize(cs.size());
+    std::vector<std::pair<size_t, const wotm::mods::Custom *>> todo;
+    for (size_t k = 0; k < cs.size(); ++k)
+        if (!cs[k].portrait.empty())
+            todo.emplace_back(k, &cs[k]);
+        else
+            ct::g_slots[k].ready = true;   // sem PNG: o retrato da barra do tipo base
+    if (todo.empty())
+        return;
+    std::thread([todo] {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (const auto &[k, cu] : todo)
+        {
+            Image img = ct::decode(*cu);
+            std::lock_guard<std::mutex> lk(ct::g_mutex);
+            ct::g_slots[k].img = img;
+            ct::g_slots[k].ready = true;
+        }
+        std::fprintf(stderr, "[padsel] lista de customs: %zu retratos lidos em %.0f ms (fora da janela)\n", todo.size(),
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }).detach();
+}
+
+// Retrato do custom k na lista: o do PNG dele (quando a thread ja o leu: sobe para a GPU aqui, ~0,1 ms); sem PNG, o retrato da barra
+// do tipo base (vazio nos chefes: a lista escreve a inicial). pending: o PNG ainda esta sendo lido (a lista desenha o quadro vazio,
+// sem trocar de retrato no meio). Thread da janela.
+static Texture2D customThumb(int k, bool &pending)
+{
+    namespace ct = customthumbs;
+    pending = false;
+    startCustomThumbs();
+    const auto &cs = wotm::mods::Registry::get().customs();
+    if (k < 0 || size_t(k) >= cs.size() || size_t(k) >= ct::g_slots.size())
+        return Texture2D{};
+    ct::Slot &s = ct::g_slots[size_t(k)];
+    if (!s.uploaded)
+    {
+        Image img{};
+        {
+            std::lock_guard<std::mutex> lk(ct::g_mutex);
+            if (!s.ready)
+            {
+                pending = true;
+                return Texture2D{};
+            }
+            img = s.img;
+            s.img = Image{};
+        }
+        s.uploaded = true;
+        if (img.data)
+        {
+            s.tex = LoadTextureFromImage(img);
+            SetTextureFilter(s.tex, TEXTURE_FILTER_BILINEAR);
+            SetTextureWrap(s.tex, TEXTURE_WRAP_CLAMP);
+            UnloadImage(img);
+        }
+    }
+    if (s.tex.id)
+        return s.tex;
+    loadPortraits();
+    const int type = cs[size_t(k)].type;
+    return type > 0 && size_t(type) < std::size(g_portrait) ? g_portrait[type] : Texture2D{};
 }
 
 // Textura do rotulo: "P<n>" vira "p" e o digito, "CPU" e "CPU<n>" o "cpu" e o digito com um espaco, "P<n> CPU" (bot) o "p", o

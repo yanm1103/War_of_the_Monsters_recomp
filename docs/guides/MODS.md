@@ -766,7 +766,8 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   (`Ai::updateAssBoss`) needs the points of his stage, and as a CPU (`WOTM_MATCH=3,goliath,1`) he loads but does not show up in the fight.
 - **On the select screen** (screens 3, 6, 7, 18 and 19 and the 3 and 4 player one; in elimination only customs with a playable base,
   which take the base monster's place in dialog 8): the CUSTOM slot of the monster bar. X opens the list of customs inside the
-  player's box (name, mod, how many skins; in a CPU box, "PLAYERS ONLY" on the ones without `"ai"`): up and down scroll, X picks, triangle
+  player's box (the portrait, name, mod, how many skins; the portrait is the normal face of `"portrait"`, read by a thread when the
+  select screen opens, or without one the base type's bar portrait, or the initial for a boss type; in a CPU box, "PLAYERS ONLY" on the ones without `"ai"`): up and down scroll, X picks, triangle
   closes. In the adventure (1 to 4 players) X does not pick a boss-type custom (Goliath, Jelly, Cerebulon and the Mecha, Jelly-based):
   its stages' bosses are of those types (`customAllowed`). Once picked, the box shows the monster like the game's ones: up and down change costume (the `costume` of `monster.json` and the
   custom's skins, in gold), X confirms, triangle goes back to the closed slot. With the list open, left and right do not leave the
