@@ -1,7 +1,7 @@
 // The mod kit's page (tools/modkit_web.py serves it): the paths and the mod on top, the panes, the tasks and the log.
 // window.kit holds what the other parts of the page (and the tests driving it) use: api(), state, onState(), pick(), say(),
 // dialog(), confirm(), run(), onTaskDone(). The lists are in disc.js and work.js.
-import { initDisc } from './disc.js';
+import { initDisc, svg } from './disc.js';
 import { initWork } from './work.js';
 import { initSkins } from './skins.js';
 import { initMonsters } from './monsters.js';
@@ -437,13 +437,31 @@ $('splashNew').onclick = () => kit.newMod();
 
 // ---------------------------------------------------------------- the start screen: no mod picked yet (the mods on the left,
 // Create new mod on the right); picking "Pick a mod..." in the header's list comes back here
-let splashFor;
-function showSplash(s) {
+let splashFor, splashOn = false, modKinds = {};
+// what a mod changes (modkit.mod_kinds) -> [icon, label]; the first kind is the mod's icon, the others go after its name
+const MOD_KIND = {
+  map: ['mountain', 'Map'], monster: ['claw', 'Custom monster'], skin: ['shirt', 'Skin'], model: ['cube', '3D model'],
+  texture: ['image', 'Textures'], sound: ['note', 'Sounds'],
+};
+function kindIcon(k, cls) {
+  const s = document.createElement('span');
+  s.className = cls + ' k-' + k;
+  s.innerHTML = svg(MOD_KIND[k][0]);
+  s.title = MOD_KIND[k][1];
+  return s;
+}
+async function showSplash(s) {
   const on = !s.mod && !!s.mods_ok;
   document.body.classList.toggle('nomod', on);
+  const back = on && !splashOn;   // the screen shows again: a mod may have changed meanwhile (Build)
+  splashOn = on;
   const key = s.mod_list.join('\n');
-  if (key === splashFor) return;
+  if (key === splashFor && !back) return;
   splashFor = key;
+  if (on) {
+    try { modKinds = (await kit.api('do/mod_kinds', {})).kinds || {}; } catch (e) { modKinds = {}; }
+    if (splashFor !== key) return;   // a newer state came while asking
+  }
   const box = $('splashList');
   box.innerHTML = '';
   if (!s.mod_list.length) {
@@ -457,12 +475,21 @@ function showSplash(s) {
     const r = document.createElement('div');
     r.className = 'row modrow';
     r.tabIndex = 0;
-    const g = document.createElement('span');
-    g.className = 'ico';
-    g.textContent = '▣';
+    const kinds = modKinds[n] || [];
+    let g;
+    if (kinds.length) g = kindIcon(kinds[0], 'ico');
+    else {
+      g = document.createElement('span');
+      g.className = 'ico';
+      g.innerHTML = svg('file');
+      g.title = 'Empty mod';
+    }
     const l = document.createElement('span');
     l.className = 'lbl';
     l.textContent = n;
+    const more = document.createElement('span');
+    more.className = 'kinds';
+    for (const k of kinds.slice(1)) more.appendChild(kindIcon(k, 'kind'));
     const act = (glyph, tip, f) => {
       const b = document.createElement('button');
       b.className = 'modact';
@@ -473,7 +500,7 @@ function showSplash(s) {
       b.onclick = e => { e.stopPropagation(); f(); };
       return b;
     };
-    r.append(g, l, act('✎', 'Rename ' + n + '... (F2)', () => renameMod(n)), act('🗑', 'Delete ' + n + '... (Delete)', () => deleteMod(n)));
+    r.append(g, l, more, act('✎', 'Rename ' + n + '... (F2)', () => renameMod(n)), act('🗑', 'Delete ' + n + '... (Delete)', () => deleteMod(n)));
     const go = () => setConf({ mod: n });
     r.onclick = go;
     r.onkeydown = e => {

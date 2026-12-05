@@ -231,6 +231,44 @@ def validate_mod_name(mod, what=""):
     return mod
 
 
+MOD_KINDS = ("map", "monster", "skin", "model", "texture", "sound")   # the order the kit shows them (the first is the mod's icon)
+MAP_DIRS = ("stages", "levels", "props", "prefabs", "lvl")
+MODEL_EXTS = (".ngp", ".ptr")
+TEXTURE_EXTS = (".png", ".tex", ".rtx", ".tga", ".bmp", ".jpg", ".jpeg")
+SOUND_EXTS = (".bnk", ".wav", ".vag", ".vpk", ".mp3", ".ogg")
+
+
+def mod_kinds(mods, mod):
+    """What a mod changes, from its files (the kit's start screen draws one icon for each): map (stages/, levels/, props/,
+    prefabs/, LVL/), monster (a custom's monster.json), skin (skin.json), model (.NGP/.PTR outside a map), texture (an image or
+    .TEX/.RTX outside a map: skin, logo, portrait), sound (.BNK, .WAV, music, narrator). Folders starting with '_' or '.' (sources)
+    do not count. In MOD_KINDS order."""
+    found = set()
+    root = os.path.join(mods, mod)
+    for r, ds, fs in os.walk(root, followlinks=True):
+        ds[:] = [d for d in ds if not d.startswith(("_", "."))]
+        top = os.path.relpath(r, root).replace("\\", "/").split("/")[0].lower()
+        in_map = top in MAP_DIRS
+        if in_map and fs:
+            found.add("map")
+        for f in fs:
+            low = f.lower()
+            ext = os.path.splitext(low)[1]
+            if low == "monster.json" and top == "monsters":
+                found.add("monster")
+            elif low == "skin.json" and top == "skins":
+                found.add("skin")
+            elif in_map:
+                continue
+            elif ext in MODEL_EXTS:
+                found.add("model")
+            elif ext in TEXTURE_EXTS:
+                found.add("texture")
+            elif ext in SOUND_EXTS:
+                found.add("sound")
+    return [k for k in MOD_KINDS if k in found]
+
+
 def work_dir(mods, mod):
     """Pasta de trabalho do mod: <mods>/_work/<mod>/ (o modkit.json do estado fica nela)."""
     return os.path.join(mods, WORK, validate_mod_name(mod))

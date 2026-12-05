@@ -434,6 +434,16 @@ class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin, PlayMixin
         self.say("Mod %s %s (work folder: %s)\n" % (n, "already exists, selected" if existed else "created", modkit.work_dir(self.mods, n)))
         return {"state": self.set_conf({"mod": n})}
 
+    def act_mod_kinds(self, d):
+        """{name: [kinds]} for every mod (modkit.mod_kinds): the start screen's icons."""
+        out = {}
+        for n in self.mod_names():
+            try:
+                out[n] = modkit.mod_kinds(self.mods, n)
+            except OSError:
+                out[n] = []
+        return {"kinds": out}
+
     def _mod_arg(self, d, key="name"):
         """The mod a start-screen action names: (name, None) or (None, {"error"})."""
         n = d.get(key) or ""

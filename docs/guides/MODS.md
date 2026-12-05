@@ -76,7 +76,10 @@ button that deletes them. When you pick the mod, its files
 that the work folder does not have (a mod made earlier or by hand) are copied there and show up as edited; Build takes them back.
 A file removed from the work folder on purpose does not come back. The picked mod governs Extract, the right-hand list and Build; changing the mod changes the whole
 work area. Without a mod, a start screen takes the page below the header: the user's mods as a list on the left (a click opens one) and a
-**Create new mod** button on the right. Each mod's row has **Rename** (✎, F2, or the right-click menu: the mod's folder and its work
+**Create new mod** button on the right. Each mod's icons say what it changes, from its files (`modkit.mod_kinds`): map
+(`stages/`, `levels/`, `props/`, `prefabs/`, `LVL/`), custom monster (`monster.json`), skin (`skin.json`), 3D model (`.NGP`/`.PTR`
+outside a map), textures (an image or `.TEX`/`.RTX` outside a map, the logo and portraits included) and sounds (`.BNK`, `.WAV`, music,
+narrator); the first is the big icon, the others follow the name, and folders starting with `_` (sources) do not count. Each mod's row has **Rename** (✎, F2, or the right-click menu: the mod's folder and its work
 folder take the new name, and the paths the work folder's `.json` files keep into it follow) and **Delete** (🗑, the Delete key, or the
 right-click menu: after a confirmation, both folders go to the Recycle Bin, `gio trash` on Linux); **Pick a mod...** in the header's list, or a click on the logo, comes back to it. A mod with nothing in it shows three
 starting points (**New skin**, **New monster**, **From the disc**), and the same three show in the preview while nothing is picked.
