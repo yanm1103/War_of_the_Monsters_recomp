@@ -626,6 +626,9 @@ body.nomod main, body.nomod #split, body.nomod footer { display: none; }
 #splash .splashBody { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .row.modrow { min-height: 46px; font: 600 16px var(--ui); letter-spacing: .06em; cursor: pointer; }
 .row.modrow:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.row.modrow .lbl { flex: 1; }
+.row.modrow .modact { flex: none; padding: 3px 9px; font: 15px var(--ui); letter-spacing: 0; visibility: hidden; }
+.row.modrow:hover .modact, .row.modrow:focus-within .modact, .row.modrow:focus .modact { visibility: visible; }
 button.newBig { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(420px, 100%); padding: 34px 26px;
                 border-radius: 16px; border: 2px solid var(--line2); background: var(--panel2); white-space: normal; text-align: center;
                 letter-spacing: 0; text-transform: none; }

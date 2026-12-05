@@ -463,14 +463,66 @@ function showSplash(s) {
     const l = document.createElement('span');
     l.className = 'lbl';
     l.textContent = n;
-    r.append(g, l);
+    const act = (glyph, tip, f) => {
+      const b = document.createElement('button');
+      b.className = 'modact';
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.textContent = glyph;
+      b.title = tip;
+      b.onclick = e => { e.stopPropagation(); f(); };
+      return b;
+    };
+    r.append(g, l, act('✎', 'Rename ' + n + '... (F2)', () => renameMod(n)), act('🗑', 'Delete ' + n + '... (Delete)', () => deleteMod(n)));
     const go = () => setConf({ mod: n });
     r.onclick = go;
-    r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    r.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+      else if (e.key === 'F2') { e.preventDefault(); renameMod(n); }
+      else if (e.key === 'Delete') { e.preventDefault(); deleteMod(n); }
+    };
+    r.oncontextmenu = e => {
+      e.preventDefault();
+      showSplashMenu(e.clientX, e.clientY, [['Open', go], ['Rename...', () => renameMod(n)], ['Delete...', () => deleteMod(n)]]);
+    };
     box.appendChild(r);
   }
 }
 kit.onState(showSplash);
+function showSplashMenu(x, y, items) {   // the same #menu as the work list's right-click menu
+  const m = $('menu');
+  m.innerHTML = '';
+  for (const [label, f] of items) {
+    const d = document.createElement('div');
+    d.textContent = label;
+    d.onclick = () => { m.style.display = 'none'; f(); };
+    m.appendChild(d);
+  }
+  m.style.display = 'block';
+  m.style.left = Math.min(x, window.innerWidth - m.offsetWidth - 4) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - m.offsetHeight - 4) + 'px';
+}
+async function renameMod(n) {
+  await kit.dialog({
+    title: 'Rename mod',
+    text: "Letters, digits, '_' and '-' (no spaces). The mod's work folder takes the new name too.",
+    fields: [{ key: 'to', label: 'New name of ' + n, value: n }],
+    okText: 'Rename',
+    ok: async v => {
+      const r = await kit.api('do/rename_mod', { name: n, to: v.to.trim() });
+      if (r.error) return r.error;
+      kit.setState(r.state);
+      return null;
+    },
+  });
+}
+async function deleteMod(n) {
+  if (!await kit.confirm('Delete mod', 'Delete the mod ' + n + '? Its folder and its work folder (everything made for it) go to the ' +
+    'Recycle Bin.', 'Delete')) return;
+  const r = await kit.api('do/delete_mod', { name: n });
+  if (r.error) { kit.say(r.error + '\n', 'err'); return; }
+  kit.setState(r.state);
+}
 
 // ---------------------------------------------------------------- the step numbers hide their section (more room for the others)
 // 1 and 2 shrink to a thin bar at the side, 3 to its title line; at least one of 1 and 2 stays open. Kept in this browser.

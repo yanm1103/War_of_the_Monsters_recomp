@@ -76,7 +76,9 @@ button that deletes them. When you pick the mod, its files
 that the work folder does not have (a mod made earlier or by hand) are copied there and show up as edited; Build takes them back.
 A file removed from the work folder on purpose does not come back. The picked mod governs Extract, the right-hand list and Build; changing the mod changes the whole
 work area. Without a mod, a start screen takes the page below the header: the user's mods as a list on the left (a click opens one) and a
-**Create new mod** button on the right; **Pick a mod...** in the header's list, or a click on the logo, comes back to it. A mod with nothing in it shows three
+**Create new mod** button on the right. Each mod's row has **Rename** (✎, F2, or the right-click menu: the mod's folder and its work
+folder take the new name, and the paths the work folder's `.json` files keep into it follow) and **Delete** (🗑, the Delete key, or the
+right-click menu: after a confirmation, both folders go to the Recycle Bin, `gio trash` on Linux); **Pick a mod...** in the header's list, or a click on the logo, comes back to it. A mod with nothing in it shows three
 starting points (**New skin**, **New monster**, **From the disc**), and the same three show in the preview while nothing is picked.
 
 The number of each step (1, 2, 3) is a button that hides its section to give room to the others: 1 and 2 shrink to a thin bar

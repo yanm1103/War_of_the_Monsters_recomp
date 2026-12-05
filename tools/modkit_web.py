@@ -91,6 +91,65 @@ def open_path(p):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def to_trash(p):
+    """A folder to the system's trash (Windows: the Recycle Bin; Linux: gio trash). None when it went, else the error."""
+    p = os.path.normpath(os.path.abspath(p))
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                        ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                        ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+        FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
+        op = SHFILEOPSTRUCTW(None, FO_DELETE, p + "\0", None, FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI,
+                             False, None, None)
+        r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+        if r or op.fAnyOperationsAborted or os.path.exists(p):
+            return "error 0x%x (is a file of it open in another program, or the game running?)" % r
+        return None
+    if shutil.which("gio"):
+        q = subprocess.run(["gio", "trash", p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return None if q.returncode == 0 else (q.stdout.strip() or "gio trash failed")
+    return "no trash on this system (gio not found); delete the folder by hand"
+
+
+def _move_json_paths(root, old, new):
+    """After a folder moved from old to new: the paths into it that the .json files under root keep (.blender.json: the rig
+    and the model) follow. Returns how many files changed."""
+    po = os.path.normcase(os.path.normpath(os.path.abspath(old)))
+
+    def fix(v):
+        if isinstance(v, str) and (os.sep in v or "/" in v):
+            a = os.path.normpath(v)
+            if os.path.normcase(a) == po or os.path.normcase(a).startswith(po + os.sep):
+                return os.path.normpath(os.path.join(new, a[len(po):].lstrip(os.sep)))
+            return v
+        if isinstance(v, dict):
+            return {k: fix(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x) for x in v]
+        return v
+    n = 0
+    for r, _ds, fs in os.walk(root):
+        for f in fs:
+            if not f.lower().endswith(".json"):
+                continue
+            p = os.path.join(r, f)
+            try:
+                with open(p, encoding="utf-8") as h:
+                    data = json.load(h)
+            except (OSError, ValueError):
+                continue
+            out = fix(data)
+            if out != data:
+                with open(p, "w", encoding="utf-8") as h:
+                    json.dump(out, h, indent=1)
+                n += 1
+    return n
+
+
 # ------------------------------------------------------------------ the system's file dialogs
 class Dialogs:
     """Native open/folder dialogs, one at a time, from a thread that owns Tk (Tk wants a single thread)."""
@@ -374,6 +433,73 @@ class Kit(FilesMixin, SkinsMixin, MonstersMixin, ModelMixin, ArtMixin, PlayMixin
             return {"error": "Could not create mod %s: %s" % (n, ex)}
         self.say("Mod %s %s (work folder: %s)\n" % (n, "already exists, selected" if existed else "created", modkit.work_dir(self.mods, n)))
         return {"state": self.set_conf({"mod": n})}
+
+    def _mod_arg(self, d, key="name"):
+        """The mod a start-screen action names: (name, None) or (None, {"error"})."""
+        n = d.get(key) or ""
+        if not n or n not in self.mod_names():
+            return None, {"error": "There is no mod named \"%s\"." % n}
+        if self.busy:
+            return None, {"error": "Wait for \"%s\" to finish." % self.busy}
+        return n, None
+
+    def act_rename_mod(self, d):
+        """{"name", "to"}: the mod's folder and its work folder take the new name (the paths the work folder's .json files keep
+        to itself follow); {"error"} when the name does not do or is taken, or a folder is in use."""
+        old, err = self._mod_arg(d)
+        if err:
+            return err
+        new = (d.get("to") or "").strip()
+        if new == old:
+            return {"state": self.state()}
+        e = modkit.new_mod_name_error(new)
+        if e:
+            return {"error": "\"%s\": %s." % (new, e)}
+        same = os.path.normcase(new) == os.path.normcase(old)   # only the case changes (the same folder on Windows)
+        src, dst = os.path.join(self.mods, old), os.path.join(self.mods, new)
+        wsrc, wdst = modkit.work_dir(self.mods, old), modkit.work_dir(self.mods, new)
+        if not same and (os.path.exists(dst) or os.path.exists(wdst)):
+            return {"error": "There is already a mod (or a work folder) named \"%s\"." % new}
+        done = []
+        try:
+            for a, b in ((src, dst), (wsrc, wdst)):
+                if not os.path.isdir(a):
+                    continue
+                if same:   # through a temporary name, or Windows keeps the old case
+                    tmp = a + ".renaming"
+                    os.rename(a, tmp)
+                    done.append((a, tmp))
+                    a = tmp
+                os.rename(a, b)
+                done.append((a, b))
+        except OSError as ex:
+            for a, b in reversed(done):
+                try:
+                    os.rename(b, a)
+                except OSError:
+                    pass
+            return {"error": "Could not rename %s (is a file of it open in another program, or the game running?): %s" % (old, ex)}
+        fixed = _move_json_paths(wdst, wsrc, wdst) if os.path.isdir(wdst) else 0
+        self.say("Mod %s renamed to %s%s\n" % (old, new, " (%d file(s) of the work folder pointed to the old folder: updated)" % fixed
+                                                if fixed else ""))
+        if self.mod == old:
+            return {"state": self.set_conf({"mod": new})}
+        return {"state": self.state()}
+
+    def act_delete_mod(self, d):
+        """{"name"}: the mod's folder and its work folder to the system's trash (Recycle Bin)."""
+        n, err = self._mod_arg(d)
+        if err:
+            return err
+        paths = [p for p in (os.path.join(self.mods, n), modkit.work_dir(self.mods, n)) if os.path.isdir(p)]
+        for p in paths:
+            e = to_trash(p)
+            if e:
+                return {"error": "Could not move %s to the trash: %s" % (p, e)}
+        self.say("Mod %s moved to the trash (%s)\n" % (n, ", ".join(paths)))
+        if self.mod == n:
+            return {"state": self.set_conf({"mod": ""})}
+        return {"state": self.state()}
 
     def act_open(self, d):
         """{"what": "mods" | "work"}: the folder in the system's file manager."""
