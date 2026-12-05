@@ -5,10 +5,8 @@
 *.rom
 *.elf
 
-# Mods vão inteiros para o repo (CLAUDE.md, regra 1), menos o que um script refaz do disco do usuário:
-# o Mecha (tools/mechamon.py), as pastas de trabalho do modkit e as fontes de cada mod (modelos, sons e scripts de
-# que ele foi feito: ficam só na máquina de quem fez)
-/mods/Mecha/monsters/mecha/files/
+# Mods vão inteiros para o repo (CLAUDE.md, regra 1), menos as pastas de trabalho do modkit e as fontes de cada mod
+# (modelos, sons e scripts de que ele foi feito: ficam só na máquina de quem fez)
 /mods/_work/
 /mods/_*_src/
 

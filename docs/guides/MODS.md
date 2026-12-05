@@ -28,8 +28,7 @@ leaves them out of the zip.
 Godzilla (prototype) (`mods/Godzilla/`), Godzilla 2000 and Godzilla 90s (`mods/Godzilla 2000/`, `mods/Godzilla 90s/`, from *Godzilla: Save the Earth*), CJ (`mods/CJ/`) and the "Recompiled" logo of the intro (`mods/recompiled_logo/`). A project mod carries everything it needs
 to run, including models and sounds from other games and the files the game loads built on top of the disc's (`.NGP`, `.PTR`, `.TEX`,
 `.RTX`, `.BNK`, edited disc textures). The sources it was made from (models, rigs, conversion scripts, WAVs) stay out of the
-repo: `mods/_<name>_src/` is ignored by git and lives only on the machine of whoever made the mod. Mecha is the exception:
-`tools/mechamon.py` builds its files from the disc, so only its `monster.json` is in the repo.
+repo: `mods/_<name>_src/` is ignored by git and lives only on the machine of whoever made the mod.
 `tools/sync_mods.ps1` mirrors each folder of `mods/` to `<runtime>\discroot\mods\` (`run_live.ps1` calls it on every boot and
 `setup_runtime.ps1` on install; `WOTM_RECOMP_DIR` or `.wotm_recomp_dir` give the runtime). Only the folders that exist in the repo are
 mirrored; the ones that exist only in `discroot\mods\` (yours, `_work`) stay as they are. Without a `mods` folder (with exactly that name: on
@@ -836,9 +835,9 @@ fight in Midtown Park with camera, sound and name. Picture: `docs/screenshots/20
 
 ### Mecha (the `mods/Mecha/` mod, only the `monster.json` in the repo)
 The robot of the final boss's first phase, assembled as a Jelly-based monster (`"base": "jelly"`, `"files": true`, `"kind": "mecha"`,
-Togera's camera at 3.5x, `"ai": true`, `cerebulon` narrator). The model files are the game's and do not go into the repo: each person
-generates them from their own disc with `python tools/mechamon.py mods/Mecha/monsters/mecha/files` (writes `MECHA.NGP`, `.PTR`, `.TEX`, `.RTX`;
-all four are in `.gitignore`).
+Togera's camera at 3.5x, `"ai": true`, `cerebulon` narrator). The model files in `files/` come from
+`python tools/mechamon.py mods/Mecha/monsters/mecha/files` (writes `MECHA.NGP`, `.PTR`, `.TEX`, `.RTX` from the disc) plus the HUD portrait
+the kit added (`tools/ngpgraft.py --portrait`, `portrait.png`, `portraitTex` 19); running `mechamon.py` again drops the portrait.
 - **What `mechamon.py` does:** `MON/JELLY0` is the template (shadow, reticle, `COLL_GRID`), and root 0 points to the
   Mecha instance copied from `LVL/CAPITOL.NGP`. The main instance becomes type 0x1C0, the shield 0x1D8 and the beam 0x1D9. The
   laser emitter (0x27AA) becomes locator 0x80B, and claw tips become 0x802/0x803/0x808. The animations are renumbered to
