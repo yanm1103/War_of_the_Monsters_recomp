@@ -778,7 +778,13 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   Goliath in costume 1 and with Togera's camera at 200%, Jelly with Togera's at 300%) and, without `--no-textures`, writes `"files": true` and
   exports the costume's textures to `mods/_work/<mod>/monsters/<id>/files/`; `pack` takes the edited ones to the monster's `files/` folder,
   where they become its own costume (PNGs alone are enough: what the folder does not bring comes from `costume`). `monster portrait` copies the
-  portrait and finds the `portraitTex` (the last 128 × 64 texture of the costume's `.RTX`); `monster model` puts its own `.NGP` + `.PTR` in
+  portrait and finds the `portraitTex` (the last 128 × 64 texture of the costume's `.RTX`, its own files' first). Jelly and Final
+  have no HUD portrait in the game (their type + 7 and + 8 attachment pieces, which `Monster::addAttachment` hands to the HUD's
+  switch through `Monster+0x6860`/`+0x6864`, have no texture; `FINAL0` carries them under Jelly's ids, so a disc Cerebulon in the
+  fight greys a Jelly's portrait out): for a custom on those types, `monster portrait` (and **Set...**) first gives it one in its own
+  files, made from the disc costume when it has none (`files` goes on): `tools/ngpgraft.py --portrait` copies Togera's two pieces
+  under the custom's ids, in the place of its own, and a 128 × 64 picture with its palette to the end of its `.RTX`, under a texId
+  after its `.TEX`'s, which the PNG then replaces; `monster model` puts its own `.NGP` + `.PTR` in
   `files/`; `monster stats` extracts the base type's `.CHR` and `.AIC` files to the work folder's `monsters/<id>/files/` (`pack` takes the
   edited ones; `python tools/chr_dump.py` lists the punch table); `monster sounds` extracts the base type's bank as
   `<bank>_sNNN.wav` to the same folder, and `pack` builds the monster's `.BNK` in `files/` from the disc bank with the replaced WAVs

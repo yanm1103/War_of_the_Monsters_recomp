@@ -1195,6 +1195,45 @@ def monster_new(disc, work, mods, mod, cid, base, costume=None, name=None, ai=Fa
     print("in the game: the CUSTOM box of the selection" + ("" if FROZEN else ", or WOTM_MATCH=%s,1,1" % cid))
 
 
+def portrait_slot(disc, work, mods, mod, cid, data, prefix, co):
+    """texId da imagem do retrato do HUD que o "portrait" do custom substitui: a do .RTX dos arquivos proprios (files/ na pasta
+    de trabalho) ou a do traje do disco. Um tipo sem retrato no jogo (Jelly, Final: as pecas tipo + 7 e + 8 sem textura) ganha
+    um, nos arquivos proprios (feitos do traje do disco quando faltam, com "files" ligado): tools/ngpgraft.py graft_portrait."""
+    import ngpgraft
+    rel = "monsters/%s/files" % cid
+    d = os.path.join(work, *rel.split("/"))
+    own = [n for n in (os.listdir(d) if os.path.isdir(d) else []) if n.upper().endswith(".RTX")]
+    if own:
+        p = ngpgraft.rtx_portrait(os.path.join(d, own[0]))
+        if p is not None:
+            return p.texId
+    elif prefix:
+        tid = portrait_tex(disc, prefix, co)
+        if tid is not None:
+            return tid
+    if not prefix:
+        raise SystemExit("portrait: \"base\" %r is not a type the port accepts" % data.get("base"))
+    print("%s%d has no HUD portrait in the game: giving %s one (Togera's portrait pieces and a 128x64 picture, in its own "
+          "files)" % (prefix, co, cid))
+    if not [n for n in (os.listdir(d) if os.path.isdir(d) else []) if n.upper().endswith(".NGP")]:
+        srcs = {e: disc_file(disc, "MON/%s%d%s" % (prefix, co, e)) for e in (".NGP", ".PTR", ".TEX", ".RTX")}
+        miss = [e for e, p in srcs.items() if not p]
+        if miss:
+            raise SystemExit("portrait: MON/%s%d%s is not on the disc" % (prefix, co, miss[0]))
+        put_model_files(work, rel, srcs)
+    try:
+        tid = ngpgraft.graft_portrait(d, lambda r: disc_file(disc, r))
+    except ngpgraft.GraftError as e:
+        raise SystemExit("portrait: %s" % e)
+    st = load_state(work)
+    for n in os.listdir(d):
+        if os.path.splitext(n)[1].upper() in (".NGP", ".PTR", ".RTX"):
+            st["files"]["%s/%s" % (rel, n)] = {"sha1": "", "imported": True}   # sha1 vazio: editado (o Build leva)
+    save_state(work, st)
+    files_on(mods, mod, cid, data)
+    return tid
+
+
 def monster_portrait(disc, work, mods, mod, cid, png):
     """Retrato do HUD: copia o PNG para monsters/<id>/portrait.png (no mod e na pasta de trabalho) e grava "portrait" e o
     "portraitTex" (o texId do retrato no .RTX do traje do disco) no monster.json."""
@@ -1206,9 +1245,7 @@ def monster_portrait(disc, work, mods, mod, cid, png):
         raise SystemExit("portrait: %s is not a PNG" % png)
     prefix = base_prefix(str(data.get("base", "")))
     co = data.get("costume", 0) if isinstance(data.get("costume"), int) else 0
-    tid = portrait_tex(disc, prefix, co) if prefix else None
-    if tid is None:
-        raise SystemExit("portrait: could not find the portrait texture in MON/%s%d.RTX" % (prefix, co))
+    tid = portrait_slot(disc, work, mods, mod, cid, data, prefix, co)
     w, h = png_size(png)
     for d in (monster_dir(mods, mod, cid), os.path.join(work, "monsters", cid)):
         os.makedirs(d, exist_ok=True)
