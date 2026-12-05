@@ -409,7 +409,7 @@ kit.newMod = async () => {
   let left = null;   // the work folder of a mod of that name deleted by hand: asked once this dialog is closed
   const v = await kit.dialog({
     title: 'New mod',
-    text: "A mod is a folder the game loads over the disc: skins, monsters, textures and sounds. Its name takes letters, digits, '_' and '-' (no spaces; e.g. green_togera or Robo47-skins).",
+    text: "A mod is a folder the game loads over the disc: skins, monsters, textures and sounds. Its name is the folder's name (e.g. Green Togera or Robo47-skins): it cannot start with '_' or '.' nor have \\ / : * ? \" < > |.",
     fields: [{ key: 'name', label: 'Name of the new mod' }],
     okText: 'Create',
     ok: async v => {
@@ -532,7 +532,7 @@ function showSplashMenu(x, y, items) {   // the same #menu as the work list's ri
 async function renameMod(n) {
   await kit.dialog({
     title: 'Rename mod',
-    text: "Letters, digits, '_' and '-' (no spaces). The mod's work folder takes the new name too.",
+    text: "The name cannot start with '_' or '.' nor have \\ / : * ? \" < > |. The mod's work folder takes the new name too.",
     fields: [{ key: 'to', label: 'New name of ' + n, value: n }],
     okText: 'Rename',
     ok: async v => {

@@ -69,7 +69,8 @@ a red mark on the button, while the disc or the mods folder is missing or wrong.
 `%LOCALAPPDATA%\WotM\modkit_disc\<key>\` (one folder per image; `tools/iso9660.py` reads it), and the rest works as with the folder.
 
 A mod is a project: at the top, **Your mod: [list] [+ New mod]** picks the mod (New mod creates the mod folder and its work folder,
-`<mods>/_work/<mod>/`; the name only has letters, digits, `_` and `-`, starting with a letter or digit; when the name is of a mod
+`<mods>/_work/<mod>/`; the name is the folder's, spaces included, up to 64 ASCII characters (the runtime reads folder names in the ANSI code page), not starting with `_` or `.`, without `\ / : * ? " < > |`
+and not a name Windows keeps (`CON`, `NUL`, `COM1`...); Rename takes the same names; when the name is of a mod
 deleted by hand whose work folder stayed, it asks whether to delete those files or keep them in the new mod). A skin or a custom
 monster whose `skin.json`/`monster.json` is gone but whose files are still in the work folder shows in the list as "missing", with a
 button that deletes them. When you pick the mod, its files

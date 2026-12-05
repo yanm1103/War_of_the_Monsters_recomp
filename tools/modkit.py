@@ -169,16 +169,23 @@ def mod_name_error(mod):
     return None
 
 
-NEW_MOD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+WIN_RESERVED = {"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)} | {"lpt%d" % i for i in range(1, 10)}
 
 
 def new_mod_name_error(mod):
-    """Regra estrita para um mod novo (a interface e o 'New mod...'): letras, digitos, '_' e '-', comecando por letra ou digito,
-    ate 64. Mods ja existentes com outros nomes continuam valendo (mod_name_error)."""
-    if not mod:
-        return "the mod needs a name"
-    if not NEW_MOD_RE.match(mod):
-        return "use only letters, digits, '_' and '-', starting with a letter or digit (no spaces), up to 64"
+    """Nome para um mod novo ou renomeado (a interface): o que um mod existente aceita (mod_name_error, espacos inclusive),
+    ate 64 caracteres e uma pasta que o Windows aceite (sem '.' no fim, sem CON/NUL/COM1...)."""
+    err = mod_name_error(mod)
+    if err:
+        return err
+    if len(mod) > 64:
+        return "the mod name can have up to 64 characters"
+    if any(ord(c) > 126 for c in mod):   # the runtime reads the folder names with path::string() (the ANSI code page)
+        return "the mod name takes only English letters, digits, spaces and punctuation (no accents)"
+    if mod.endswith("."):
+        return "the mod name cannot end with '.'"
+    if mod.split(".")[0].strip().lower() in WIN_RESERVED:
+        return "\"%s\" is a name Windows keeps for itself" % mod
     return None
 
 
