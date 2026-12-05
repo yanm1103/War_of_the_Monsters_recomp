@@ -325,9 +325,8 @@ class FilesMixin:
         work = self.work()
         if not work:
             return {"groups": [], "total": 0, "edited": 0, "status": "no mod picked"}
-        if not os.path.isdir(work):
-            return {"groups": [], "total": 0, "edited": 0, "status": "work folder is empty"}
-        state = modkit.load_state(work)["files"]
+        # without a work folder (a mod of only monster.json/skin.json files: nothing to copy in) its monsters and skins still show
+        state = modkit.load_state(work)["files"] if os.path.isdir(work) else {}
         pend = set()
         customs = modkit.find_customs(self.mods)
         groups = {"skins/" + sid: [] for sid in modkit.list_skins(self.mods, self.mod)}
