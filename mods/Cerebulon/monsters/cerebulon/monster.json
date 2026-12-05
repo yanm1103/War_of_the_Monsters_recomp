@@ -4,5 +4,8 @@
   "base": "final",
   "costume": 0,
   "narrator": "cerebulon",
-  "ai": true
+  "ai": true,
+  "portrait": "portrait.png",
+  "portraitTex": 13,
+  "files": true
 }

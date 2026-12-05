@@ -1206,6 +1206,7 @@ def portrait_slot(disc, work, mods, mod, cid, data, prefix, co):
     if own:
         p = ngpgraft.rtx_portrait(os.path.join(d, own[0]))
         if p is not None:
+            files_on(mods, mod, cid, data)   # the portrait is in its own files: without "files" the game reads the disc's
             return p.texId
     elif prefix:
         tid = portrait_tex(disc, prefix, co)

@@ -3,7 +3,13 @@
   "name": "JELLY",
   "base": "jelly",
   "costume": 0,
-  "camera": { "from": "togera", "scale": 300 },
+  "camera": {
+    "from": "togera",
+    "scale": 300
+  },
   "narrator": "cerebulon",
-  "ai": true
+  "ai": true,
+  "portrait": "portrait.png",
+  "portraitTex": 12,
+  "files": true
 }
