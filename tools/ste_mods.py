@@ -9,9 +9,10 @@ and announcer line are read from the Save the Earth disc (NTSC-U, SLUS_208.09) a
 Monsters disc, whose path the port keeps in wotm.ini. Each monster is a recipe in tools/ste/recipes/<mod name>/:
 
 - recipe.json: the model and the steps' numbers (see build()); monster.json, moves.json (tools/chr_moves.py), logo.png.
-  "modelArgs" (export_dae), "retarget" (retarget.py), "darken" (texture colours), "eyes" (eye_patch.py), "fx" (ste_fx.py command
-  lines), "sounds" (bank -> sound number -> the disc's sound name, or [name, seconds, fade]), "narrator" ([file, sound name]),
-  "portrait" (portrait.py shot).
+  "modelArgs" (export_dae), "retarget" (retarget.py), "neck" (neck_blend.py), "darken" (texture colours), "eyes" ("patch":
+  eye_patch.py, "yellow": eye_yellow.py), "crowdColor" and "crowdFrom" (crowd.py), "fx" (bundles that hold the effect textures the
+  monster.json names), "sounds" (bank -> sound number -> the disc's sound name, or [name, seconds, fade]), "narrator" ([file,
+  sound name]), "portrait" (portrait.py shot).
 
 A mod is built in a temporary folder and only goes to the mods folder when it is complete.
 """
@@ -165,13 +166,16 @@ class Sounds:
 def build(rec_dir, ste, wotm, out, tmp, step):
     """Builds the mod of a recipe into `out` (a folder named after the mod, made here). tmp: scratch; step(text): progress."""
     import chr_moves
+    import crowd
     import export_dae
     import eye_patch
+    import eye_yellow
     import modkit
+    import neck_blend
     import portrait
     import retarget
+    import snd989
     import ste_clips
-    import ste_fx
     with open(os.path.join(rec_dir, "recipe.json"), encoding="utf-8") as f:
         r = json.load(f)
     mods, mod = os.path.split(out)
@@ -187,7 +191,7 @@ def build(rec_dir, ste, wotm, out, tmp, step):
     step("model")
     run("model", export_dae.main, [ste, r["model"], tmp, "--name", cid] + r.get("modelArgs", []))
     dae = os.path.join(tmp, cid + ".dae")
-    if r.get("eyes"):
+    if r.get("eyes") == "patch":
         run("eyes", eye_patch.main, ["uv", dae])
     step("animations")
     clips = os.path.join(tmp, "clips.json")
@@ -202,46 +206,72 @@ def build(rec_dir, ste, wotm, out, tmp, step):
     rig = os.path.join(tmp, "rig.glb")
     run("skeleton", retarget.main, [bglb, dae, os.path.join(RIGMAPS, r["map"]), rig, "--own", clips] + r["retarget"] +
         (["--base", base] if r.get("layersFromBase") else []))
+    raw = rig
+    if r.get("neck"):   # the portrait keeps the rings as they come
+        raw = os.path.join(tmp, "raw.glb")
+        shutil.copyfile(rig, raw)
+        run("neck", neck_blend.main, [rig])
     step("game files")
     modkit.rig_import(wotm, work, mods, mod, cid, rig)
     tex = os.path.join(files, r["texture"])
     darken(tex, r["darken"])
-    if r.get("eyes"):
+    if r.get("eyes") == "patch":
         run("eyes", eye_patch.main, ["paint", dae, tex])
+    face = None   # the portrait's texture, when it is not the rig's own
+    if r.get("eyes") == "yellow":
+        run("eyes", eye_yellow.main, [dae, tex])
+        face = os.path.join(tmp, "face.png")
+        run("eyes", eye_yellow.main, [dae, os.path.join(tmp, cid + ".png"), "--out", face])
+    if r.get("crowdColor"):
+        crowd.color(os.path.join(files, r["base"] + ".NGP"), r["crowdColor"])
     chr_ = modkit.disc_file(wotm, "RST/%s.CHR" % r["stats"])
     run("moves", chr_moves.main, [os.path.join(rec_dir, "moves.json"), chr_, "--ngp", os.path.join(files, r["base"] + ".NGP"),
                                   "--out", os.path.join(files, r["stats"] + ".CHR")])
+    if r.get("crowdFrom"):
+        crowd.borrow(modkit.disc_file(wotm, "RST/%s.CHR" % r["crowdFrom"]), os.path.join(files, r["stats"] + ".CHR"))
     step("sounds")
     bank = Sounds(ste, "godzilla_sound")
     for name, table in r["sounds"].items():
         for num, snd in table.items():
             bank.write(snd, os.path.join(files, "%s_s%03d.wav" % (name, int(num))))
+    if r.get("crowdFrom"):   # sound 0: the crowd control's roar
+        wav, wave = os.path.join(files, "%s_s_s000.wav" % r["stats"].lower()), os.path.join(tmp, "wave.wav")
+        snd989.write_wav(wave, *snd989.render_sound(snd989.read_bnk(modkit.disc_file(wotm, "SND/%s_S.BNK" % r["crowdFrom"])), 0))
+        crowd.mix(wav, wave, wav)
     modkit.pack(wotm, work, mods, mod)
     if r.get("narrator"):
         os.makedirs(os.path.join(out, "narrator"), exist_ok=True)
         Sounds(ste, "godzilla_voice_e").write(r["narrator"][1], os.path.join(out, "narrator", r["narrator"][0] + ".wav"), trim=True)
     step("effects and portrait")
-    for cmd in r.get("fx", []):
-        old, sys.argv = sys.argv, ["ste_fx", ste] + cmd[:3] + [os.path.join(mdir, "fx")] + cmd[3:]
-        try:
-            run("effects", lambda _: ste_fx.main(), [])
-        finally:
-            sys.argv = old
-    for n in os.listdir(os.path.join(mdir, "fx")) if r.get("fx") else []:
-        if n.endswith(".json"):   # the layers are in the recipe's monster.json already
-            os.remove(os.path.join(mdir, "fx", n))
-    portrait.make(rig, r["portrait"], os.path.join(mdir, "portrait.png"))
+    effect_textures(ste, r["fx"], mdir)
+    portrait.make(raw, r["portrait"], os.path.join(mdir, "portrait.png"), face)
     shutil.copyfile(os.path.join(rec_dir, "logo.png"), os.path.join(mdir, "logo.png"))
     check(mdir, r)
 
 
-def check(mdir, r):
-    """Every file the monster.json and the recipe promise is there."""
+def fx_names(mdir):
+    """The textures ("fx/<name>.png") that the monster.json's effects use."""
     with open(os.path.join(mdir, "monster.json"), encoding="utf-8") as f:
         data = json.load(f)
-    want = {"portrait.png", "logo.png"}
-    for fx in ("breathFx", "shotFx"):
-        want |= {L["texture"] for L in (data.get(fx) or {}).get("layers", []) if L.get("texture")}
+    return {L["texture"] for k in ("breathFx", "shotFx") for L in (data.get(k) or {}).get("layers", []) if L.get("texture")}
+
+
+def effect_textures(ste, bundles, mdir):
+    import ste_fx
+    import ste_model
+    vol = ste_model.Vol(ste_model.Iso(ste))
+    have = ste_fx.textures([ste_model.Bundle(vol.get(b)) for b in bundles])
+    os.makedirs(os.path.join(mdir, "fx"), exist_ok=True)
+    for rel in sorted(fx_names(mdir)):
+        name = os.path.splitext(os.path.basename(rel))[0]
+        if name not in have:
+            raise RuntimeError("effect texture %s is not in %s" % (name, ", ".join(bundles)))
+        ste_fx.write_texture(os.path.join(mdir, *rel.split("/")), *have[name])
+
+
+def check(mdir, r):
+    """Every file the monster.json and the recipe promise is there."""
+    want = {"portrait.png", "logo.png"} | fx_names(mdir)
     want |= {"files/" + r["base"] + e for e in (".NGP", ".PTR", ".TEX", ".RTX")} | {"files/" + r["texture"], "files/" + r["stats"] + ".CHR"}
     want |= {"files/%s.BNK" % b.upper() for b in r["sounds"]}
     lost = sorted(w for w in want if not os.path.isfile(os.path.join(mdir, *w.split("/"))))

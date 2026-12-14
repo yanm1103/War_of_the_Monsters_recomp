@@ -4,8 +4,8 @@
   python tools/ste/portrait.py <rig.glb> <shot.json> <portrait.png>
 
 The shot is one object: {"clip": "a131", "frame": 100, "az": 60, "el": 8, "dist": 95, "headBone": ..., "jawBone": ...,
-"look": [x, y, z], "keyE": 6, "rimE": 7, "key": [behind, right, below], where the key light comes from,
-"lens": 50}. clip/frame: the pose (frames of 1/24 s); az/el/dist: the camera around the middle of head and jaw (+Y is the
+"look": [x, y, z], "jaw": 30, "keyE": 6, "rimE": 7, "key": [behind, right, below], where the key light comes from,
+"lens": 50}. clip/frame: the pose (frames of 1/24 s); jaw: degrees more open; az/el/dist: the camera around the middle of head and jaw (+Y is the
 monster's front, az 0 looks at its side). The portrait is 512x256, upside down as the game's .RTX keeps it: the face on the left, the "rage" version on the right.
 """
 import io
@@ -61,8 +61,8 @@ def trs(t, q, s):
     return m
 
 
-def node_worlds(g, clip, time):
-    """World matrix of every node with the clip sampled at `time` (linear, Z up)."""
+def node_worlds(g, clip, time, jaw=None, deg=0):
+    """World matrix of every node with the clip sampled at `time` (linear, Z up); `jaw`: a node turned `deg` more."""
     nodes = g.j["nodes"]
     val = [[n.get("translation", [0, 0, 0]), n.get("rotation", [0, 0, 0, 1]), n.get("scale", [1, 1, 1])] for n in nodes]
     an = next((a for a in g.j.get("animations", []) if a.get("name") == clip), None)
@@ -88,6 +88,9 @@ def node_worlds(g, clip, time):
             r = a + (b - a) * u
         val[ch["target"]["node"]][k] = r
     local = [np.array(n["matrix"], float).reshape(4, 4).T if "matrix" in n else trs(*val[i]) for i, n in enumerate(nodes)]
+    if jaw is not None and deg:
+        a = math.radians(deg)
+        local[jaw] = local[jaw] @ trs([0, 0, 0], [0, 0, math.sin(a / 2), math.cos(a / 2)], [1, 1, 1])
     up = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)   # glTF is Y up
     world = [None] * len(nodes)
 
@@ -188,11 +191,11 @@ def basis(fwd):
     return side, np.cross(side, fwd)
 
 
-def render(glb, shot):
+def render(glb, shot, texture=None):
     """RGBA float image (SIZE x SIZE, sRGB) of the shot."""
     g = Glb(glb)
-    world = node_worlds(g, shot["clip"], shot.get("frame", 0) / FPS)
     names = {n.get("name"): i for i, n in enumerate(g.j["nodes"])}
+    world = node_worlds(g, shot["clip"], shot.get("frame", 0) / FPS, names.get(shot.get("jawBone", "Bip01_Jaw")), shot.get("jaw", 0))
     bone = lambda k, d: world[names[shot.get(k, d)]][:3, 3]
     tgt = (bone("headBone", "Bip01_Head") + bone("jawBone", "Bip01_Jaw")) / 2 + np.array(shot.get("look", [0, 0, 0]), float)
     az, el = math.radians(shot.get("az", 90)), math.radians(shot.get("el", 10))
@@ -206,7 +209,7 @@ def render(glb, shot):
     T = np.concatenate([np.full(len(b[0]), -1 if b[3] is None else b[3]) for b in blocks])
     texs = {}
     for t in set(T.tolist()) - {-1}:
-        a = np.asarray(g.image(t)).astype(float) / 255
+        a = np.asarray(Image.open(texture).convert("RGBA") if texture else g.image(t)).astype(float) / 255
         a[..., :3] = np.where(a[..., :3] <= 0.04045, a[..., :3] / 12.92, ((a[..., :3] + 0.055) / 1.055) ** 2.4)
         a[..., 3] = np.minimum(a[..., 3] * 2, 1)
         texs[t] = a
@@ -294,8 +297,9 @@ def compose(rgba):
     return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), "RGB").transpose(Image.FLIP_TOP_BOTTOM)
 
 
-def make(glb, shot, out):
-    compose(render(glb, shot)).save(out)
+def make(glb, shot, out, texture=None):
+    """texture: a PNG in place of the model's own."""
+    compose(render(glb, shot, texture)).save(out)
 
 
 def main(argv):

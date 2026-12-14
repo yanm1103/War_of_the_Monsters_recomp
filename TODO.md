@@ -13,9 +13,8 @@ O que falta fazer, e só isso. Relatos de bug passam na frente. Item terminado s
 
 ## Monstros do STE pela ISO do jogador (`godzilla_ste.bat`)
 O zip leva só as receitas (`tools/ste/recipes/`) e o `WotM_SteMods.exe`; o jogador monta os mods da ISO dele (`docs/guides/TOOLS.md`, `ste_mods.py`).
-- **Conferir no jogo (dono):** o King Ghidorah montado pelo `.bat`.
-- **Receitas dos outros quatro:** Mecha King Ghidorah, Godzilla 2000, Godzilla 90s e Mechagodzilla 3 (este com `neck_blend.py`, `eye_yellow.py` e `crowd_robo47.py`, que mistura som com ffmpeg). Sem receita, o `release.ps1` para neles. Comparar cada um com o mod pronto, arquivo por arquivo. Logos próprios no lugar dos três de arte pronta.
-- **Tirar os cinco mods prontos do repo:** depois das receitas; a `ste-monstros` precisa chegar à `master` sem eles no histórico (squash).
+- **Conferir no jogo (dono):** os cinco montados pelo `.bat`; os logos novos (letras nossas) do Godzilla 2000, Godzilla 90s e Mechagodzilla 3.
+- **Tirar os cinco mods prontos do repo:** a `ste-monstros` precisa chegar à `master` sem eles no histórico (squash). Mudança num desses mods vai na receita.
 - **`release.ps1` e o Cerebulon:** os oito arquivos de `mods/Cerebulon/monsters/*/files/` não estão na lista liberada e param o script; o dono decide se vão no zip.
 
 ## Fora da ordem (até o dono escolher)
