@@ -588,7 +588,7 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   The modern camera shrinks the distance when the line from the monster to the camera hits the stage (the invisible ceiling at the
   flight limit included), so a flying monster wants a far and low camera (`"fly": 300, "flyHeight": 120`), not a high one. Log:
   `[custom] ghidorah_ste: camera do voo (x3.00)` and `camera do chao`.
-- `narrator`: `narrator/<nome>.mp3` spoken on confirmation (empty = the type's). It also serves the custom's skins that have no
+- `narrator`: `narrator/<nome>.mp3` (or `.wav`, when there is no `.mp3`) spoken on confirmation (empty = the type's). It also serves the custom's skins that have no
   `narrator` of their own.
 - `costumeName`: the name of the custom's own costume in the select screen's costume list, next to its skins (`"GODZILLA 90s"`;
   empty = "FROM MOD <mod>").

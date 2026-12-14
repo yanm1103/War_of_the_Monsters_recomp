@@ -18,6 +18,11 @@ Mod kit (WotM_ModKit.exe)
   - the PyInstaller bootloader, GPL 2.0 with the bootloader exception
     (licenses\PyInstaller-COPYING.txt), https://pyinstaller.org
 
+Godzilla: Save the Earth monster builder (ste_mods\WotM_SteMods.exe)
+  License: GNU General Public License 3.0 (licenses\WotM-GPL-3.0.txt); source in tools/ of the
+  same repository (ste_mods.py, ste/). Built with PyInstaller and contains Python, Pillow, numpy
+  and the PyInstaller bootloader (licenses above).
+
 Level editor (WotM_LevelEditor.exe)
   License: GNU General Public License 3.0 (licenses\WotM-GPL-3.0.txt); source in tools/level_editor/
   and tools/ of the same repository. Built with PyInstaller and contains Python and the

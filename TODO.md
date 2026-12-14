@@ -28,6 +28,13 @@ Plano aprovado em `docs/investigacoes/2026-11-22/plano_malha_kit.md`. Dois camin
 - **Regras dos pés do check de animação sem caso real:** pés cruzados, torcidos, afundados ou flutuando nos clipes de chão (parado, andar, correr) só dispararam com números adulterados; nenhum mod do repo tem o defeito. Conferir com um retarget sem `--base` (o pé torto do Donkey Kong).
 - **Recarregar o mod no treino:** reler `monster.json` e `.CHR` sem rebootar o jogo. Nada disso existe: o `monster.json` é lido no boot (`native/wotm_mods.hpp`) e o `.CHR` pelo jogo ao criar o monstro; começar por ver se o RESET POSITIONS do treino relê o `.CHR`.
 
+## Monstros do STE pela ISO do jogador (`godzilla_ste.bat`)
+O zip leva só as receitas (`tools/ste/recipes/`) e o `WotM_SteMods.exe`; o jogador monta os mods da ISO dele (`docs/guides/TOOLS.md`, `ste_mods.py`).
+- **Conferir no jogo (dono):** o King Ghidorah montado pelo `.bat`.
+- **Receitas dos outros quatro:** Mecha King Ghidorah, Godzilla 2000, Godzilla 90s e Mechagodzilla 3 (este com `neck_blend.py`, `eye_yellow.py` e `crowd_robo47.py`, que mistura som com ffmpeg). Sem receita, o `release.ps1` para neles. Comparar cada um com o mod pronto, arquivo por arquivo. Logos próprios no lugar dos três de arte pronta.
+- **Tirar os cinco mods prontos do repo:** depois das receitas; a `ste-monstros` precisa chegar à `master` sem eles no histórico (squash).
+- **`release.ps1` e o Cerebulon:** os oito arquivos de `mods/Cerebulon/monsters/*/files/` não estão na lista liberada e param o script; o dono decide se vão no zip.
+
 ## Mechagodzilla 3 (STE), bugs achados pelo dono
 Mod em `mods/Mechagodzilla 3/`, fontes em `mods/_mechagodzilla3_ste_src/` (o `LEIAME.txt` tem a receita e a tabela de golpes). Seguem provisórios: os sons nunca conferidos de ouvido.
 - **Último golpe da corrente de □ não acerta (não reproduzido):** no treino contra a IA o 5º golpe (anim 14, chute alto de 90 quadros, janela 26-41%) sai e acerta, e a tira de `docs/screenshots/2026-11-23/` mostra a esfera vermelha nele. Pista da telemetria (`tools/smoke.ps1 -MoveLog` + `tools/move_measure.py`): na luta de IA o 5º golpe de □ e o 3º de △ (anim 23) testam o acerto desde o 1º quadro do passo e acertam no 3º, contra 19 e 38 previstos (no Godzilla 90s o 5º golpe testa no quadro 31, como previsto); o acerto sai antes do chute aparecer e o chute em si passa sem acertar de novo. Começar por ver por que a janela já está aberta na entrada do passo (percentual da animação herdado do passo anterior, ou a animação entrando adiantada). Falta o dono dizer em que situação vê o "chutinho": se é o 4º (anim 13, chute baixo) contra o boneco parado, empurrado para longe pelos três primeiros, ou outro caso.
