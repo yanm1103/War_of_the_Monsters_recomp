@@ -10,15 +10,10 @@
  "layersFromBase": true,
  "texture": "dragon0_t0013.png",
  "darken": 0.62,
- "eyes": true,
+ "eyes": "patch",
  "fx": [
-  [
-   "breath",
-   "Ghidorah.cmp",
-   "ghidorah_lightning",
-   "--hit",
-   "ghidorah_lightning_hit"
-  ]
+  "Ghidorah.cmp",
+  "fx.bdp"
  ],
  "sounds": {
   "dragon_s": {

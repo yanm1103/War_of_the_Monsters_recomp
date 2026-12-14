@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force $root | Out-Null
 
 $tools = Join-Path $repo 'tools'
 $data = @('--add-data', "$(Join-Path $tools 'ste\recipes');ste/recipes", '--add-data', "$(Join-Path $tools 'rigmaps\ste_*.json');rigmaps")
-$hidden = 'modkit', 'monglb', 'ngpmesh', 'ngpanim', 'ngprig', 'ngpgraft', 'meshcheck', 'retarget', 'chr_moves', 'export_dae', 'eye_patch', 'portrait',
+$hidden = 'modkit', 'monglb', 'ngpmesh', 'ngpanim', 'ngprig', 'ngpgraft', 'meshcheck', 'retarget', 'chr_moves', 'export_dae', 'eye_patch', 'eye_yellow', 'neck_blend', 'crowd', 'snd989', 'portrait',
           'ste_clips', 'ste_fx', 'ste_sound', 'ste_model' | ForEach-Object { '--hidden-import', $_ }
 & $py -m PyInstaller --noconfirm --clean --onefile --console --name WotM_SteMods --icon (Join-Path $repo 'native\wotm.ico') @data `
     --paths $tools --paths (Join-Path $tools 'ste') @hidden --distpath $dist --workpath $work --specpath $work (Join-Path $tools 'ste_mods.py')

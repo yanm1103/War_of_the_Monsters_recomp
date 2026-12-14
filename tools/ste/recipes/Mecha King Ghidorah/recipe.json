@@ -1,0 +1,98 @@
+{
+ "model": "MGhidorah.cmp",
+ "base": "DRAGON0",
+ "stats": "DRAGON",
+ "map": "ste_mghidorah.json",
+ "retarget": [
+  "--height",
+  "142"
+ ],
+ "layersFromBase": true,
+ "texture": "dragon0_t0013.png",
+ "darken": 0.62,
+ "eyes": "patch",
+ "fx": [
+  "MGhidorah.cmp",
+  "fx.bdp"
+ ],
+ "sounds": {
+  "dragon_s": {
+   "0": [
+    "MECHAGHIDORAH GRUNT SMALL",
+    0.7,
+    0.15
+   ],
+   "1": "GHIDORAH WING FLAP",
+   "2": "MECHAGHIDORAH AAH",
+   "3": [
+    "MKG_OOF_HEAVY",
+    0.9,
+    0.2
+   ],
+   "4": [
+    "MKG_ROAR_1",
+    2.2,
+    0.4
+   ],
+   "5": "mkg_roar_2_oneshot",
+   "6": "GODZILLA2K FOOTSTEP HEAVY",
+   "10": "GHIDORAH BEAM LOOP",
+   "12": [
+    "MKG_OOF_LIGHT",
+    0.8,
+    0.2
+   ],
+   "13": "GHIDORAH FLY HUM",
+   "14": "mkg_roar_3_oneshot",
+   "15": [
+    "MKG_SCREECH_1",
+    2.0,
+    0.3
+   ],
+   "16": "mkg_growl_1_oneshot",
+   "17": [
+    "MECHAGHIDORAH ROAR RAGE",
+    2.5,
+    0.4
+   ],
+   "18": "MECHAGHIDORAH YEE",
+   "19": [
+    "MECHAGHIDORAH SCREECH",
+    1.8,
+    0.3
+   ]
+  },
+  "genamb_s": {
+   "55": "GODZILLA2K WHOOSH SMALL",
+   "62": "GODZILLA2K FOOTSTEP MEDIUM"
+  }
+ },
+ "narrator": [
+  "mechaghidorah_ste",
+  "MECHAG INTRO"
+ ],
+ "portrait": {
+  "clip": "a131",
+  "frame": 100,
+  "az": 60,
+  "el": 8,
+  "dist": 95,
+  "headBone": "Bip01_Head_M",
+  "jawBone": "Bip01_Jaw_M",
+  "look": [
+   0,
+   0,
+   -12
+  ],
+  "keyE": 6.0,
+  "rimE": 7.0,
+  "key": [
+   0.8,
+   -0.9,
+   0.8
+  ]
+ },
+ "modelArgs": [
+  "--opaque"
+ ]
+}

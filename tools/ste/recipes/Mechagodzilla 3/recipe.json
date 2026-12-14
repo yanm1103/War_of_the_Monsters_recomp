@@ -1,0 +1,74 @@
+{
+ "base": "LIZARD0",
+ "stats": "LIZARD",
+ "texture": "lizard0_t0013.png",
+ "darken": 0.62,
+ "model": "MechaGodzilla3.cmp",
+ "map": "ste_mechagodzilla3.json",
+ "retarget": [
+  "--size",
+  "1.10"
+ ],
+ "layersFromBase": false,
+ "neck": true,
+ "eyes": "yellow",
+ "crowdFrom": "ROBOT",
+ "fx": [
+  "MechaGodzilla3.cmp",
+  "fx.bdp"
+ ],
+ "sounds": {
+  "lizard_s": {
+   "0": "MGZ_ROAR_2",
+   "1": "MGZ_SHOUT_DOWN_1",
+   "2": "MGZ_ROAR_1",
+   "3": "MGZ_OOF_HEAVY",
+   "4": "MGZ_SHOUT_UP_6",
+   "5": "MGZ_MISSILE_FIRE",
+   "6": "EXPLOSION_MEDIUM_RANDOM",
+   "7": "MGZ_CHEST_BEAM",
+   "8": "MGZ_ROAR_3",
+   "9": "MGZ_SHOUT_LONG_2",
+   "10": "MGZ_ROAR_2",
+   "11": "MGZ_SCREECH_2",
+   "12": "MGZ_ROAR_3",
+   "13": "MGZ_SCREECH_1",
+   "14": "MGZ_SHOUT_DOWN_3",
+   "15": "MGZ_SHOUT_LONG_5",
+   "16": "MGZ_OOF_LIGHT",
+   "17": "MECHAZILLA GROWL"
+  },
+  "genamb_s": {
+   "55": "MECHAZILLA WHOOSH SMALL",
+   "63": "MECHAZILLA FOOTSTEP MEDIUM",
+   "70": "MECHAZILLA FOOTSTEP HEAVY"
+  }
+ },
+ "narrator": [
+  "mechagodzilla3_ste",
+  "MGZ3 INTRO"
+ ],
+ "portrait": {
+  "clip": "a131",
+  "frame": 48,
+  "az": 25,
+  "el": 8,
+  "dist": 52,
+  "jawBone": "Bone01",
+  "look": [
+   0,
+   0,
+   2
+  ],
+  "keyE": 6.0,
+  "rimE": 7.0,
+  "key": [
+   0.8,
+   -0.9,
+   0.8
+  ]
+ },
+ "modelArgs": [
+  "--opaque"
+ ]
+}
