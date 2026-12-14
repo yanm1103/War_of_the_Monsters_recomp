@@ -93,12 +93,23 @@ if ($LASTEXITCODE) { Fail 'tools\build_level_editor.ps1 falhou' }
 $editorDist = Join-Path $Runtime 'level_editor_build\dist'
 Copy-Item (Join-Path $editorDist 'WotM_LevelEditor.exe') $stage
 
+# monstros do Godzilla: Save the Earth: o godzilla_ste.bat e o WotM_SteMods.exe (tools/build_ste_mods.ps1) os montam da ISO do jogador
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build_ste_mods.ps1') -Runtime $Runtime
+if ($LASTEXITCODE) { Fail 'tools\build_ste_mods.ps1 falhou' }
+New-Item -ItemType Directory -Force (Join-Path $stage 'ste_mods') | Out-Null
+Copy-Item (Join-Path $Runtime 'ste_mods_build\dist\WotM_SteMods.exe') (Join-Path $stage 'ste_mods')
+Copy-Item (Join-Path $repo 'godzilla_ste.bat') $stage
+$steMods = @(Get-ChildItem (Join-Path $PSScriptRoot 'ste\recipes') -Directory | ForEach-Object { "mods/$($_.Name)/*" })
+
 # mods: os arquivos que o git rastreia em mods\ e os quatro do Mecha gerados do disco (tools/mechamon.py; no .gitignore)
 $mecha = 'mods/Mecha/monsters/mecha/files'
 $mechaFiles = 'MECHA.NGP', 'MECHA.PTR', 'MECHA.TEX', 'MECHA.RTX' | ForEach-Object { "$mecha/$_" }
-# fora do zip: as pastas mods/_<nome>_src (rigs, scripts de conversao, WAVs de origem): so o repo precisa delas; e o mod de teste
-# ste_teste (viewer do Godzilla STE), que monta arquivos do disco e nao e para o jogador
-$modFiles = @(& $git -C $repo ls-files mods | Where-Object { $_ -notlike 'mods/_*' -and $_ -notlike 'mods/ste_teste/*' }) + $mechaFiles
+# fora do zip: fontes, o mod de teste ste_teste e os mods montados pelo jogador a partir de receitas
+$modFiles = @(& $git -C $repo ls-files mods | Where-Object {
+    $f = $_
+    $f -notlike 'mods/_*' -and $f -notlike 'mods/ste_teste/*' -and
+        -not ($steMods | Where-Object { $f -like $_ })
+}) + $mechaFiles
 foreach ($m in $modFiles) {
     $src = Join-Path $repo $m
     if (-not (Test-Path $src)) { Fail "falta $m (o Mecha: python tools/mechamon.py mods/Mecha/monsters/mecha/files)" }
@@ -130,6 +141,7 @@ $cited = [regex]::Matches((Get-Content (Join-Path $stage 'THIRD_PARTY.txt') -Raw
 foreach ($c in $cited) { if (-not (Test-Path (Join-Path $lic $c))) { Fail "THIRD_PARTY.txt cita licenses\$c, que nao esta no pacote" } }
 if ((Get-Content (Join-Path $stage 'THIRD_PARTY.txt') -Raw) -notmatch 'WotM_ModKit\.exe') { Fail 'o WotM_ModKit.exe nao esta no THIRD_PARTY.txt' }
 if ((Get-Content (Join-Path $stage 'THIRD_PARTY.txt') -Raw) -notmatch 'WotM_LevelEditor\.exe') { Fail 'o WotM_LevelEditor.exe nao esta no THIRD_PARTY.txt' }
+if ((Get-Content (Join-Path $stage 'THIRD_PARTY.txt') -Raw) -notmatch 'WotM_SteMods\.exe') { Fail 'o WotM_SteMods.exe nao esta no THIRD_PARTY.txt' }
 foreach ($d in $dlls.Keys) { if((Get-Content (Join-Path $stage 'THIRD_PARTY.txt') -Raw) -notmatch [regex]::Escape($d)) { Fail "a DLL $d nao esta listada no THIRD_PARTY.txt" } }
 
 # --- nada do disco nem do PC de quem empacota ---------------------------------------------------------------------------------------

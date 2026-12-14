@@ -5,10 +5,10 @@
 // CRY: no lugar do nome do monstro, o grito dele (o som do cinema de entrada da luta, do banco do monstro; playMonsterCry no
 // wotm_snd.inc); monstro sem grito (Goliath Prime) fica em silencio; as fases ficam mudas.
 //
-// Arquivos <nome>.mp3: monstros (congar, robo47, togera, ultrav, preytor, kineticlops, magmo, raptros, agamo, zorgulon,
+// Arquivos <nome>.mp3 ou, na falta dele na mesma pasta, <nome>.wav: monstros (congar, robo47, togera, ultrav, preytor, kineticlops, magmo, raptros, agamo, zorgulon,
 // goliathprime, cerebulon) e fases (levelName: midtownpark, gamblersgulch, rosdalecanyon, metrocity, ...), procurados nesta ordem: mods/<mod>/narrator/ (pasta mods/ de sempre: um mod pode trocar a voz), narrator/ ao lado do
 // ELF e narrator/ na raiz do repo (a do build). Arquivo que falta: silencio e uma linha no log.
-// Toca pelo raylib (LoadSound/PlaySound, MP3 ligado no build do raylib), no volume mestre dos efeitos do jogo (grupo 0 do som nativo,
+// Toca pelo raylib (LoadSound/PlaySound, WAV e MP3 ligados no build do raylib), no volume mestre dos efeitos do jogo (grupo 0 do som nativo,
 // a mesma curva quadratica do 989snd). Um narrador por vez: o nome novo corta o anterior.
 #include <filesystem>
 #include <map>
@@ -39,16 +39,20 @@ static const char *const *namesOf(int monster)
 static fs::path findFile(const std::string &name)
 {
     std::error_code ec;
-    const std::string file = name + ".mp3";
-    const std::string host = wotm::mods::Registry::get().hostPath("NARRATOR/" + file);
-    if (!host.empty())
-        return host;
+    static const char *const kExts[] = {".mp3", ".wav"};
+    for (const char *ext : kExts)
+    {
+        const std::string host = wotm::mods::Registry::get().hostPath("NARRATOR/" + name + ext);
+        if (!host.empty())
+            return host;
+    }
     const fs::path modsDir = wotm::mods::Registry::get().dir();
     const fs::path dirs[] = {modsDir.empty() ? fs::path{} : modsDir.parent_path() / "narrator",
                              fs::path(__FILE__).parent_path().parent_path().parent_path() / "narrator"};   // native/runtime -> raiz do repo
     for (const fs::path &d : dirs)
-        if (!d.empty() && fs::is_regular_file(d / file, ec))
-            return d / file;
+        for (const char *ext : kExts)
+            if (!d.empty() && fs::is_regular_file(d / (name + ext), ec))
+                return d / (name + ext);
     return {};
 }
 
@@ -62,7 +66,7 @@ static Sound *soundOf(const std::string &name)
         if (!p.empty())
             s = LoadSound(p.string().c_str());
         if (s.frameCount == 0)
-            std::fprintf(stderr, "[narrador] %s.mp3 %s\n", name.c_str(), p.empty() ? "nao achado" : "ilegivel");
+            std::fprintf(stderr, "[narrador] %s (.mp3/.wav) %s\n", name.c_str(), p.empty() ? "nao achado" : "ilegivel");
         else
             std::fprintf(stderr, "[narrador] %s\n", p.string().c_str());
         it = g_sounds.emplace(name, s).first;
