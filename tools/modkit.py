@@ -923,11 +923,11 @@ def write_monster_json(mods, mod, cid, data):
 
 
 def list_narrators(mods):
-    """Nomes de narrator/<nome>.mp3 que o port acha (o do repo e o ao lado da pasta de mods, como o wotm_narrator.inc)."""
+    """Nomes de narrator/<nome>.mp3 ou .wav que o port acha (o do repo e o ao lado da pasta de mods, como o wotm_narrator.inc)."""
     out = set()
     for d in (os.path.join(os.path.dirname(os.path.abspath(mods)), "narrator"), os.path.join(REPO, "narrator")):
         for n in os.listdir(d) if os.path.isdir(d) else []:
-            if n.lower().endswith(".mp3"):
+            if n.lower().endswith((".mp3", ".wav")):
                 out.add(n[:-4].lower())
     return sorted(out)
 

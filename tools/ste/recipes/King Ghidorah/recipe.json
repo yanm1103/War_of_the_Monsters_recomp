@@ -1,0 +1,67 @@
+{
+ "model": "Ghidorah.cmp",
+ "base": "DRAGON0",
+ "stats": "DRAGON",
+ "map": "ste_ghidorah.json",
+ "retarget": [
+  "--height",
+  "142.5"
+ ],
+ "layersFromBase": true,
+ "texture": "dragon0_t0013.png",
+ "darken": 0.62,
+ "eyes": "patch",
+ "fx": [
+  "Ghidorah.cmp",
+  "fx.bdp"
+ ],
+ "sounds": {
+  "dragon_s": {
+   "0": "GHIDORA_SHOUT_UP_1",
+   "1": "GHIDORAH WING FLAP",
+   "2": "GHIDORA_SHOUT_DOWN_1",
+   "3": "GHIDORAH_OOF_HEAVY",
+   "4": "GHIDORAH_ROAR_1",
+   "5": "GHIDORA_ROAR_2",
+   "6": "GODZILLA2K FOOTSTEP HEAVY",
+   "10": "GHIDORAH BEAM LOOP",
+   "12": "GHIDORAH_OOF_LIGHT",
+   "13": "GHIDORAH FLY HUM",
+   "14": "GHIDORA_ROAR_3",
+   "15": "GHIDORAH_SCREECH_1",
+   "16": "GHIDORA_SCREECH_2",
+   "17": "GHIDORA_SHOUT_LONG_1",
+   "18": "GHIDORA_SHOUT_DOWN_3",
+   "19": "GHIDORA_SHOUT_DOWN_5"
+  },
+  "genamb_s": {
+   "55": "GODZILLA2K WHOOSH SMALL",
+   "62": "GODZILLA2K FOOTSTEP MEDIUM"
+  }
+ },
+ "narrator": [
+  "ghidorah_ste",
+  "GHIDORAH INTRO"
+ ],
+ "portrait": {
+  "clip": "a131",
+  "frame": 100,
+  "az": 60,
+  "el": 8,
+  "dist": 95,
+  "headBone": "Bip01_Head_M",
+  "jawBone": "Bip01_Jaw_M",
+  "look": [
+   0,
+   0,
+   -12
+  ],
+  "keyE": 6.0,
+  "rimE": 7.0,
+  "key": [
+   0.8,
+   -0.9,
+   0.8
+  ]
+ }
+}

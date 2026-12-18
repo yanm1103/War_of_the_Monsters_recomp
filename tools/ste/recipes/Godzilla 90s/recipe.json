@@ -1,0 +1,74 @@
+{
+ "base": "LIZARD0",
+ "stats": "LIZARD",
+ "texture": "lizard0_t0013.png",
+ "darken": 0.62,
+ "model": "Godzilla90s.cmp",
+ "map": "ste_godzilla90s.json",
+ "retarget": [
+  "--size",
+  "0.982"
+ ],
+ "layersFromBase": false,
+ "crowdColor": "274C80",
+ "fx": [
+  "Godzilla90s.cmp",
+  "Godzilla2k.cmp",
+  "fx.bdp"
+ ],
+ "sounds": {
+  "lizard_s": {
+   "0": "G2K_ROAR_3",
+   "1": "GZ2K MOAN",
+   "2": "G2K_ROAR_1",
+   "3": "G2K_OOF_HEAVY",
+   "4": "G2K_SHOUT_UP_6",
+   "5": [
+    "GODZILLA2K ATOMIC BREATH",
+    1.4,
+    0.4
+   ],
+   "6": "WI_BURNING_3",
+   "7": "GODZILLA2K BREATH LOOP",
+   "8": "GODZILLA2K ROAR RAGE",
+   "9": "G2K_SHOUT_LONG_2",
+   "10": "G2K_ROAR_2",
+   "11": "GODZILLA2K YEEAH",
+   "12": "G2K_SCREECH_2",
+   "13": "G2K_SCREECH_1",
+   "14": "G2K_SHOUT_LONG_5",
+   "15": "GODZILLA2K SCREECH",
+   "16": "GODZILLA2K GRUNT SMALL",
+   "17": "GODZILLA2K SNARL"
+  },
+  "genamb_s": {
+   "55": "GODZILLA2K WHOOSH SMALL",
+   "63": "GODZILLA2K FOOTSTEP MEDIUM",
+   "70": "GODZILLA2K GROUND IMPACT"
+  }
+ },
+ "narrator": [
+  "godzilla_90s_ste",
+  "GZ90 INTRO"
+ ],
+ "portrait": {
+  "clip": "a208",
+  "frame": 0,
+  "az": 45,
+  "el": 8,
+  "dist": 50,
+  "jaw": 22,
+  "look": [
+   0,
+   5,
+   -2
+  ],
+  "keyE": 6.0,
+  "rimE": 7.0,
+  "key": [
+   0.8,
+   -0.9,
+   0.8
+  ]
+ }
+}
