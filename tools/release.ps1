@@ -1,5 +1,5 @@
 # ABOUTME: Monta o zip do release (item 14 do TODO.md): wotm.exe do build_dev, PDB, DLLs, kit de mods, mods, licencas e o texto do jogador.
-# ABOUTME: Confere que o exe e do commit atual e que nada do disco entrou (so os MECHA.* do mod Mecha, decisao do dono).
+# ABOUTME: Confere que o exe e do commit atual e que arquivos de jogo so entram nos mods liberados.
 #
 # Uso: powershell -ExecutionPolicy Bypass -File tools\release.ps1 [-Runtime <pasta>] [-Build build_dev] [-Out <pasta>] [-AllowDirty] [-AllowStale]
 # -Build build_avx (configure_avx.bat, PS2X_ARCH=AVX): zip WotM-<versao>-win64-compat, para CPU sem AVX2.
@@ -146,8 +146,8 @@ foreach ($d in $dlls.Keys) { if((Get-Content (Join-Path $stage 'THIRD_PARTY.txt'
 
 # --- nada do disco nem do PC de quem empacota ---------------------------------------------------------------------------------------
 $allowed = $mechaFiles | ForEach-Object { ($_ -replace '/', '\').ToLower() }
-# mods que o dono liberou a levar arquivos de jogo montados (.NGP, .PTR, .TEX, .RTX, .BNK): Mecha (arquivos acima), CJ e Godzilla
-$allowedDirs = 'mods\cj\', 'mods\godzilla\'
+# mods que o dono liberou a levar arquivos de jogo montados (.NGP, .PTR, .TEX, .RTX, .BNK): Mecha (arquivos acima), CJ, Cerebulon e Godzilla
+$allowedDirs = 'mods\cj\', 'mods\cerebulon\', 'mods\godzilla\'
 $gameExt = '.ngp', '.ptr', '.tex', '.rtx', '.pss', '.snd', '.vb', '.vh', '.hd', '.bd', '.glb', '.irx', '.iso', '.elf', '.bin', '.ico'
 $bad = @()
 foreach ($f in Get-ChildItem $stage -Recurse -File) {
