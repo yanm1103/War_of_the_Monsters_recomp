@@ -5,7 +5,12 @@
   "costume": 0,
   "files": true,
   "kind": "mecha",
-  "camera": { "from": "togera", "scale": 350 },
+  "camera": {
+    "from": "togera",
+    "scale": 350
+  },
   "narrator": "cerebulon",
-  "ai": true
+  "ai": true,
+  "portrait": "portrait.png",
+  "portraitTex": 19
 }

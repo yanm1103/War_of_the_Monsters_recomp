@@ -18,10 +18,12 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "wotm_breathfx.hpp"
 #include "wotm_json.hpp"
 
 namespace wotm::mods {
@@ -121,6 +123,17 @@ inline bool filesHaveIds(const std::filesystem::path &files, const std::vector<u
     }
     return false;
 }
+// Particula do crowd control de cada tipo que cria uma so, sem rotacao, na mesma posicao (StateCrowdControl::transitionInto): e o
+// que o "crowd" do monster.json troca; 0 = o tipo usa outra forma (duas particulas, matriz).
+inline uint32_t crowdPreset(int type) {
+    switch (type) {
+    case 2: return 134;    // RobotCrowdControl1
+    case 3: return 132;    // LizardCrowdControl1
+    case 9: return 136;
+    case 11: return 130;
+    default: return 0;
+    }
+}
 inline const char *specialNeeds(int type) {
     switch (type) {
     case 2: return "o missil e a cupula de choque (arma 4005 e SpecFxAnim 0x11FF do ROBOT)";
@@ -164,6 +177,7 @@ struct Custom {
     std::filesystem::path ambientBank;
     std::string kind;       // regras proprias do port ("kind": "mecha" = escudo e laser, wotm_custom.inc); vazio = as do tipo
     int special = 0;          // tipo cujo golpe especial o custom usa ("special": "congar"; wotm_custom.inc); 0 = o do tipo
+    int crowd = 0;            // tipo do crowd control emprestado ("crowd": "robo-47"): a particula dele (o modelo vem do ngpgraft); 0 = o do tipo
     bool specialRoar = false;   // "specialRoar": o especial comeca com o grito dele (o som do cinema de entrada; wotm_custom.inc)
     // "fallBlend": quadros em que a camada da subida do pulo (animacao 33) some depois do pico, para a queda (34) aparecer
     // inteira (0 = corte; -1 = como o jogo: peso pela velocidade vertical ate perto do chao; wotm_custom.inc)
@@ -176,6 +190,13 @@ struct Custom {
     std::map<int, std::vector<float>> rootTurn;
     std::string cameraFrom;   // MonsterLongNames do .CHR da camera ("lizard"); vazio = a do proprio tipo
     float cameraScale = 1.f;    // distancias da camera emprestada
+    float cameraBack = 0.f;     // no chao, a posicao da camera (so ela, nao o ponto de mira) nesta escala ("camera": {"back": %}); 0 = a "scale"
+    float cameraHeight = 0.f;   // idem para a altura ("height": %); 0 = o mesmo que "back"
+    // "getupLocator": o localizador em que o ataque ao levantar testa o acerto, de brucos e de costas (o jogo usa a mao esquerda,
+    // 0x802, nos dois); 0 = o do jogo. Para quem levanta chutando ou com a cauda
+    int getupLocator[2] = {0, 0};
+    float cameraFlyScale = 0.f; // afastamento da camera (so a posicao, nao o ponto de mira) com o monstro no StateFly ("camera": {"fly": %}); 0 = o mesmo
+    float cameraFlyHeight = 0.f;  // idem para a altura ("flyHeight": %); 0 = o mesmo que "fly" (wotm_custom.inc)
     std::string narrator;       // narrator/<nome>.mp3 (vazio = o do tipo)
     std::string costumeName;    // nome do traje proprio na selecao (vazio = "FROM MOD <mod>")
     // "fireColor": cor do fogo do traje proprio e das skins sem a sua (kFireSet | 0xRRGGBB; 0 = a do jogo). Os efeitos de
@@ -185,7 +206,13 @@ struct Custom {
     // "shotColor": cor do tiro padrao (o projetil do tipo, Monster +0x6878) do traje proprio e das skins sem a sua: as particulas
     // da explosao dele e a luz que ele carrega (wotm_custom.inc)
     uint32_t shotColor = 0;
-    bool ai = false;           // uma CPU pode usar (quadro de CPU da selecao)
+    // "breathFx": sopro proprio desenhado pelo port no lugar do bafo do Togera (wotm_breathfx.hpp); nullptr = o do jogo. Endereco
+    // fixo (o runtime guarda o ponteiro)
+    std::shared_ptr<const breathfx::Config> breathFx;
+    // "shotFx": tiro proprio (o projetil padrao do tipo, Monster +0x6878): camadas no projetil em voo, na explosao e na saida, no
+    // lugar do modelo e dos efeitos de explosao do jogo (wotm_breathfx.hpp); nullptr = o do jogo
+    std::shared_ptr<const breathfx::Config> shotFx;
+    bool ai = false;          // uma CPU pode usar (quadro de CPU da selecao)
     std::filesystem::path portrait;   // PNG do retrato do HUD (vazio = o do .RTX)
     int portraitTex = -1;       // texId do retrato no <PREFIXO><traje>.RTX
     std::filesystem::path logo;   // PNG 2:1 do logo (selecao e lista de saves; vazio = o nome em texto)
@@ -204,6 +231,7 @@ struct Skin {
     int base = 0;               // traje do disco que da o que falta (e os sons do traje)
     bool ai = false;            // as IAs sorteadas podem usar
     std::string narrator;       // narrator/<nome>.mp3 ao confirmar a skin (vazio = o do custom ou o do tipo)
+    std::filesystem::path logo; // "logo": PNG 2:1 do nome, na selecao no lugar do logo do monstro (vazio = o do monstro)
     uint32_t fireColor = 0;     // "fireColor": cor do fogo (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
     uint32_t shotColor = 0;     // "shotColor": cor do tiro padrao (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
     int index = 0;             // traje no jogo (4..99), so nesta execucao
@@ -295,6 +323,28 @@ public:
         f.size = std::filesystem::file_size(host, ec);
     }
 
+    // Mod de teste (MODS.md, "Test mods"): mods/<mod>/mod.json com "test": true. Fica de fora (arquivos, monstros, skins, fases e
+    // patches de fase) a menos que WOTM_TEST_MODS esteja ligada; o launcher a liga sozinho quando a partida direta usa um deles.
+    static bool showTestMods() {
+        const char *e = std::getenv("WOTM_TEST_MODS");
+        return e && *e && std::strcmp(e, "0") != 0;
+    }
+    static bool testMod(const std::filesystem::path &mod) {
+        const std::filesystem::path js = child(mod, "mod.json");
+        if (js.empty()) return false;
+        std::ifstream in(js, std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        json::Value v;
+        std::string err;
+        if (!json::parse(text, v, &err) || v.type != json::Value::Obj) {
+            std::fprintf(stderr, "[mods] %s/mod.json invalido: %s\n", mod.filename().string().c_str(), err.c_str());
+            return false;
+        }
+        const json::Value *t = v.get("test");
+        return t && t->asBool(false);
+    }
+    static bool hiddenTestMod(const std::filesystem::path &mod) { return !showTestMods() && testMod(mod); }
+
     // Le a pasta mods/ (uma vez). Devolve quantos arquivos entraram (com os gerados).
     size_t scan(const std::filesystem::path &dir) {
         namespace fs = std::filesystem;
@@ -304,7 +354,12 @@ public:
         std::vector<fs::path> mods;
         for (const auto &e : fs::directory_iterator(dir, ec)) {
             const std::string n = e.path().filename().string();
-            if (e.is_directory(ec) && !n.empty() && n[0] != '_' && n[0] != '.') mods.push_back(e.path());
+            if (!e.is_directory(ec) || n.empty() || n[0] == '_' || n[0] == '.') continue;
+            if (hiddenTestMod(e.path())) {
+                std::fprintf(stderr, "[mods] %s: mod de teste, desligado (WOTM_TEST_MODS=1 liga)\n", n.c_str());
+                continue;
+            }
+            mods.push_back(e.path());
         }
         std::sort(mods.begin(), mods.end(), [](const fs::path &a, const fs::path &b) { return key(a.filename().string()) < key(b.filename().string()); });
         for (const fs::path &m : mods) {
@@ -315,6 +370,7 @@ public:
                 const std::string rel = key(fs::relative(it->path(), m, ec).generic_string());
                 const uint64_t size = it->file_size(ec);
                 if (rel.empty() || ec) continue;
+                if (rel == "MOD.JSON") continue;   // o mod.json da raiz descreve o mod, nao sobrepoe o disco
                 if (rel.rfind("SKINS/", 0) == 0) continue;   // skins/<id>/: trajes novos (scanSkins), nao sobrepoem o disco
                 if (rel.rfind("MONSTERS/", 0) == 0) continue;   // monsters/<id>/: monstros custom (scanCustoms)
                 if (rel.rfind("STAGES/", 0) == 0) continue;   // stages/<pasta>/: fases custom (scanStages)
@@ -488,6 +544,108 @@ private:
         std::fprintf(stderr, "[mods] %s: \"%s\" tem de ser \"#RRGGBB\"; ignorado\n", where.c_str(), key);
         return 0;
     }
+    // "breathFx" e "shotFx" (MODS.md): {"scale", "hide": [presets], "layers": [{...}]} (o do tiro tambem "hideBody"); texturas na
+    // pasta do monstro ou na raiz do mod
+    static std::shared_ptr<const breathfx::Config> breathFx(const json::Value &v, const std::filesystem::path &dir,
+                                                            const std::filesystem::path &modDir, const std::string &where,
+                                                            bool shot = false) {
+        const char *key = shot ? "shotFx" : "breathFx";
+        auto cfg = std::make_shared<breathfx::Config>();
+        if (shot) cfg->hide = {29, 36, 80, 81};   // a explosao do tiro do Togera: clarao branco, clarao, acerto e faiscas
+        if (const json::Value *x = v.get("hideBody")) cfg->hideBody = x->asBool(true);
+        if (const json::Value *x = v.get("burn")) cfg->burn = x->asBool(true);
+        if (const json::Value *x = v.get("aim"); x && x->type == json::Value::Int) cfg->aim = std::clamp(float(x->asNum(30)), 0.f, 90.f);
+        if (const json::Value *x = v.get("pitch"); x && x->type == json::Value::Int) { cfg->pitch = std::clamp(float(x->asNum(0)), -89.f, 89.f); cfg->hasPitch = true; }
+        auto num = [](const json::Value *x, float d) { return x && x->type == json::Value::Int ? float(x->asNum(d)) : d; };
+        auto pair = [&](const json::Value *x, float &lo, float &hi) {
+            if (x && x->type == json::Value::Arr && x->arr.size() == 2) { lo = num(&x->arr[0], lo); hi = num(&x->arr[1], hi); }
+            else if (x && x->type == json::Value::Int) lo = hi = num(x, lo);
+        };
+        auto poly = [&](const json::Value *x, breathfx::Poly &p) {
+            if (x && x->type == json::Value::Arr)
+                for (const json::Value &k : x->arr) p.c.push_back(num(&k, 0.f));
+        };
+        cfg->scale = num(v.get("scale"), 1.f);
+        if (const json::Value *h = v.get("hide"); h && h->type == json::Value::Arr) {
+            cfg->hide.clear();
+            for (const json::Value &p : h->arr)
+                if (p.type == json::Value::Int) cfg->hide.push_back(int(p.i));
+        }
+        std::error_code ec;
+        if (const json::Value *ls = v.get("layers"); ls && ls->type == json::Value::Arr)
+            for (const json::Value &l : ls->arr) {
+                if (l.type != json::Value::Obj) continue;
+                breathfx::Layer L;
+                if (const json::Value *t = l.get("texture"); t && t->type == json::Value::Str && !t->s.empty()) {
+                    std::filesystem::path p = dir / pathFromUtf8(t->s);
+                    if (!std::filesystem::is_regular_file(p, ec)) p = modDir / pathFromUtf8(t->s);
+                    if (std::filesystem::is_regular_file(p, ec))
+                        L.texture = p.string();
+                    else
+                        std::fprintf(stderr, "[mods] monstro %s: \"%s\" textura %s nao achada (fica a mancha redonda)\n", where.c_str(), key,
+                                     t->s.c_str());
+                }
+                const json::Value *at = l.get("at"), *mode = l.get("mode");
+                const std::string site = at && at->type == json::Value::Str ? lower(at->s) : "";
+                if (shot)
+                    L.site = site == "impact" ? breathfx::Impact : site == "launch" ? breathfx::Launch : breathfx::Shot;
+                else
+                    L.site = site == "hit" ? breathfx::Hit : breathfx::Mouth;
+                L.hit = L.site == breathfx::Hit;
+                const std::string modeName = mode && mode->type == json::Value::Str ? lower(mode->s) : "";
+                L.ribbon = modeName == "ribbon";
+                L.stretch = modeName == "stretch" || L.ribbon;
+                if (const json::Value *x = l.get("radialSide")) L.radialSide = x->asBool(false);
+                L.relative = L.site == breathfx::Mouth;
+                if (const json::Value *x = l.get("relative")) L.relative = x->asBool(L.relative);
+                if (const json::Value *x = l.get("once")) L.once = x->asBool(false);
+                if (const json::Value *x = l.get("additive")) L.additive = x->asBool(true);
+                if (const json::Value *x = l.get("rotate")) L.rotate = x->asBool(false);
+                L.rate = std::max(0.f, num(l.get("rate"), L.rate));
+                L.speed = num(l.get("speed"), 0.f);
+                L.speedRandom = num(l.get("speedRandom"), 0.f);
+                L.radial = num(l.get("radial"), 0.f);
+                L.up = num(l.get("up"), 0.f);
+                pair(l.get("life"), L.lifeMin, L.lifeMax);
+                pair(l.get("size"), L.sizeMin, L.sizeMax);
+                L.lifeMin = std::max(0.01f, L.lifeMin);
+                L.lifeMax = std::max(L.lifeMin, L.lifeMax);
+                L.spread = num(l.get("spread"), 0.f);
+                if (const json::Value *a = l.get("anchor")) {   // localizador: alias de ngprig.py (hand_l, hand_r, foot_l, foot_r, mouth) ou o id
+                    static const std::pair<const char *, int> kAnchors[] = {{"hand_l", 0x802}, {"hand_r", 0x803}, {"foot_l", 0x804},
+                                                                             {"foot_r", 0x805}, {"mouth", 0x80B}};
+                    if (a->type == json::Value::Str) {
+                        for (const auto &kv : kAnchors)
+                            if (lower(a->s) == kv.first) L.anchor = kv.second;
+                    } else if (a->type == json::Value::Int && a->i >= 0x802 && a->i <= 0x832) {
+                        L.anchor = int(a->i);
+                    }
+                    if (!L.anchor)
+                        std::fprintf(stderr, "[mods] monstro %s: \"%s\" anchor desconhecido (fica a boca)\n", where.c_str(), key);
+                }
+                if (const json::Value *o = l.get("offset"); o && o->type == json::Value::Arr)
+                    for (size_t k = 0; k < 3 && k < o->arr.size(); ++k) L.offset[k] = num(&o->arr[k], 0.f);
+                if (const json::Value *c = l.get("color"); c && c->type == json::Value::Arr)
+                    for (size_t k = 0; k < 4 && k < c->arr.size(); ++k) L.color[k] = num(&c->arr[k], 1.f);
+                if (const json::Value *cp = l.get("colorPoly"); cp && cp->type == json::Value::Obj) {
+                    poly(cp->get("r"), L.r);
+                    poly(cp->get("g"), L.g);
+                    poly(cp->get("b"), L.b);
+                    poly(cp->get("a"), L.a);
+                }
+                poly(l.get("sizePoly"), L.sizeMul);
+                poly(l.get("sideMul"), L.sideMul);
+                pair(l.get("stretch"), L.grow, L.shrink);
+                L.duration = std::max(0.f, num(l.get("duration"), L.duration));
+                cfg->layers.push_back(std::move(L));
+            }
+        if (cfg->layers.empty()) {
+            std::fprintf(stderr, "[mods] monstro %s: \"%s\" sem \"layers\"; fica o %s do jogo\n", where.c_str(), key, shot ? "tiro" : "sopro");
+            return nullptr;
+        }
+        std::fprintf(stderr, "[mods] monstro %s: %s proprio com %zu camadas\n", where.c_str(), shot ? "tiro" : "sopro", cfg->layers.size());
+        return cfg;
+    }
     // Filho de `dir` com esse nome, sem olhar maiusculas
     static std::filesystem::path child(const std::filesystem::path &dir, const std::string &name) {
         std::error_code ec;
@@ -496,7 +654,7 @@ private:
         return {};
     }
 
-    // mods/<mod>/skins/<pasta>/skin.json (MODS.md, "Skins"): {"monster", "id", "name", "base", "ai", "narrator"}. Cada skin vira o traje
+    // mods/<mod>/skins/<pasta>/skin.json (MODS.md, "Skins"): {"monster", "id", "name", "base", "ai", "narrator", "logo"}. Cada skin vira o traje
     // <PREFIXO><n> (n = 4, 5, ... por monstro, na ordem mod/id; so nesta execucao: o save guarda "monstro/id"). O que a pasta traz
     // (.NGP+.PTR, .TEX, .RTX, PNGs) e dela; o que falta e o arquivo do traje base (m_alias).
     void scanSkins(const std::vector<std::filesystem::path> &mods) {
@@ -559,6 +717,15 @@ private:
                 const json::Value *ai = v.get("ai");
                 k.ai = ai && ai->asBool(false);
                 if (const json::Value *na = v.get("narrator"); na && na->type == json::Value::Str) k.narrator = lower(na->s);
+                // "logo": PNG 2:1 com o nome desenhado, na pasta da skin ou na raiz do mod (como o "logo" do custom)
+                if (const json::Value *lo = v.get("logo"); lo && lo->type == json::Value::Str && !lo->s.empty()) {
+                    fs::path p = s / fs::u8path(lo->s);
+                    if (!fs::is_regular_file(p, ec)) p = m / fs::u8path(lo->s);
+                    if (fs::is_regular_file(p, ec))
+                        k.logo = p;
+                    else
+                        std::fprintf(stderr, "[mods] skin %s: \"logo\" %s nao achado\n", where.c_str(), lo->s.c_str());
+                }
                 k.fireColor = color(v, "fireColor", "skin " + where);
                 k.shotColor = color(v, "shotColor", "skin " + where);
                 k.mod = m.filename().string();
@@ -630,7 +797,8 @@ private:
                 } else
                     m_alias[rel] = "MON/" + k.prefix + std::to_string(k.base) + "." + ext;
             }
-            for (const fs::path &p : pngs) m_skinPngs.push_back(SkinPng{stem, p, k.mod, k.monsterName + "/" + k.id + "/" + p.filename().string()});
+            for (const fs::path &p : pngs)   // o logo da skin nao e textura
+                if (k.logo.empty() || !fs::equivalent(p, k.logo, ec)) m_skinPngs.push_back(SkinPng{stem, p, k.mod, k.monsterName + "/" + k.id + "/" + p.filename().string()});
             std::fprintf(stderr, "[mods] skin %s/%s (\"%s\", %s) = traje %d (%s); base %d%s%s, %zu png\n", k.monsterName.c_str(), k.id.c_str(),
                          k.name.c_str(), k.mod.c_str(), k.index, stem.c_str(), k.base, brought.empty() ? "" : "; da pasta: ", brought.c_str(), pngs.size());
             kept.push_back(k);
@@ -899,11 +1067,41 @@ private:
                         if (const MonsterInfo *b = customBase(lower(f->s))) c.cameraFrom = kLongNames[b->type];
                     if (const json::Value *sc = cam->get("scale"); sc && sc->type == json::Value::Int && sc->i >= 10 && sc->i <= 1000)   // em %
                         c.cameraScale = float(sc->i) / 100.f;
+                    if (const json::Value *bk = cam->get("back"); bk && bk->type == json::Value::Int && bk->i >= 10 && bk->i <= 1000)
+                        c.cameraBack = float(bk->i) / 100.f;
+                    if (const json::Value *ht = cam->get("height"); ht && ht->type == json::Value::Int && ht->i >= 10 && ht->i <= 2000)
+                        c.cameraHeight = float(ht->i) / 100.f;
+                    if (const json::Value *fl = cam->get("fly"); fl && fl->type == json::Value::Int && fl->i >= 10 && fl->i <= 1000)
+                        c.cameraFlyScale = float(fl->i) / 100.f;
+                    if (const json::Value *fh = cam->get("flyHeight"); fh && fh->type == json::Value::Int && fh->i >= 10 && fh->i <= 2000)
+                        c.cameraFlyHeight = float(fh->i) / 100.f;
                 }
                 if (const json::Value *na = v.get("narrator"); na && na->type == json::Value::Str) c.narrator = lower(na->s);
                 if (const json::Value *cn = v.get("costumeName"); cn && cn->type == json::Value::Str) c.costumeName = cn->s;
                 c.fireColor = color(v, "fireColor", "monstro " + where);
                 c.shotColor = color(v, "shotColor", "monstro " + where);
+                if (const json::Value *bf = v.get("breathFx"); bf && bf->type == json::Value::Obj)
+                    c.breathFx = breathFx(*bf, s, m, where);
+                if (const json::Value *sf = v.get("shotFx"); sf && sf->type == json::Value::Obj)
+                    c.shotFx = breathFx(*sf, s, m, where, true);
+                if (const json::Value *gl = v.get("getupLocator")) {   // um nome ou id, ou [de brucos, de costas]
+                    const auto loc = [](const json::Value &a) {
+                        static const std::pair<const char *, int> kLocs[] = {{"hand_l", 0x802}, {"hand_r", 0x803}, {"foot_l", 0x804}, {"foot_r", 0x805},
+                                                                           {"mouth", 0x80B}, {"tail_mid", 0x816}, {"tail_tip", 0x817},
+                                                                           {"head", 0x818}, {"shoulder", 0x819}};
+                        if (a.type == json::Value::Str)
+                            for (const auto &kv : kLocs)
+                                if (lower(a.s) == kv.first) return kv.second;
+                        return a.type == json::Value::Int && a.i >= 0x802 && a.i <= 0x832 ? int(a.i) : 0;
+                    };
+                    if (gl->type == json::Value::Arr) {
+                        for (size_t k = 0; k < 2 && k < gl->arr.size(); ++k) c.getupLocator[k] = loc(gl->arr[k]);
+                    } else {
+                        c.getupLocator[0] = c.getupLocator[1] = loc(*gl);
+                    }
+                    if (!c.getupLocator[0] && !c.getupLocator[1])
+                        std::fprintf(stderr, "[mods] monstro %s: \"getupLocator\" sem um localizador conhecido\n", where.c_str());
+                }
                 if (const json::Value *ki = v.get("kind"); ki && ki->type == json::Value::Str) c.kind = lower(ki->s);
                 if (const json::Value *sr = v.get("specialRoar")) c.specialRoar = sr->asBool(false);
                 if (const json::Value *fb = v.get("fallBlend"); fb && fb->type == json::Value::Int && fb->i >= 0 && fb->i <= 120)
@@ -919,6 +1117,13 @@ private:
                         std::vector<float> &t = c.rootTurn[id];
                         for (const json::Value &x : kv.second.arr) t.push_back(float(x.asNum(0.0)));
                     }
+                if (const json::Value *cr = v.get("crowd"); cr && cr->type == json::Value::Str) {
+                    const MonsterInfo *b = customBase(lower(cr->s));
+                    if (b && b->type != c.type && crowdPreset(b->type) && crowdPreset(c.type))
+                        c.crowd = b->type;
+                    else
+                        std::fprintf(stderr, "[mods] monstro %s: \"crowd\" %s nao serve neste base; fica o do tipo\n", where.c_str(), cr->s.c_str());
+                }
                 if (const json::Value *sp = v.get("special"); sp && sp->type == json::Value::Str) {
                     const MonsterInfo *b = customBase(lower(sp->s));
                     const std::vector<uint32_t> parts = b ? specialParts(b->type) : std::vector<uint32_t>{};

@@ -204,15 +204,19 @@ class Model:
                 ctx.dirty.add(cv.idx)
 
     def anims(self, ci=None):
-        """[(id, indice, quadro inicial, quadro final, canais)] da instancia."""
+        """[(id, indice, quadro inicial, quadro final, canais)] da instancia (lida uma vez: o export pede a cada quadro)."""
         img = self.img
         ci = ci or self.main
+        cache = self.__dict__.setdefault("_anims", {})
+        if ci in cache:
+            return list(cache[ci])   # a copy: who gets it may change it
         ch = img.u32(ci + 0x20)
         out = []
         for k in range(img.u16(ch)):
             a = img.u32(ch + 0xC + 4 * k)
             out.append((img.u32(a) >> 18, k, img.f32(a + 4), img.f32(a + 8), img.u16(a + 0xC)))
-        return out
+        cache[ci] = out
+        return list(out)
 
     def find_anim(self, anim_id, ci=None, k=None):
         """Animacao pelo id ou, com k, pelo indice na tabela (ids se repetem: o 0 aparece duas vezes no Togera)."""

@@ -27,12 +27,13 @@ CHAR_INSTANCE is replaced by a new one built from the .glb:
 - collision: one box per mesh named `coll*` (not drawn), else one box around the rest mesh; they follow the main root;
 - textures: a material `tex<texId>` naming one of the base's keeps it; any other material with an image gets a new texId
   (a copy of the body's packet in the .TEX) and the image as `<name>_t<texId>.png` next to the files, the PNG the port
-  draws; a material without an image gets a PNG of its color.
+  draws (a JPEG becomes PNG when Pillow is there); a material without an image gets a PNG of its color.
 
 Axes and size: a .glb with the kit's "WotM" root (`tools/monglb.py --edit`) is in the game's axes and units; any other is a
 Blender scene (Z up, facing -Y, meters) turned to face the game's +Y and scaled to the base's height (`--front`, `--scale`,
 `--height` change that). The feet go at height 0 (the rest pose's lowest point is the ground).
-Base: any monster but Congar (its code moves 8 bones by number, BoneSpring). Only the standard library: it runs inside the
+Base: any monster. On Congar the code moves 8 matrix slots by number (BoneSpring, the fur): the rig's transforms skip
+those slots. Only the standard library: it runs inside the
 mod kit. Formats: docs/FORMATS.md; guide: docs/guides/MODELS_3D.md ("New skeleton").
 """
 import base64
@@ -59,6 +60,18 @@ CONTACT_IDS = (0x802, 0x803, 0x804, 0x805, 0x816, 0x817)   # AnimContact: hands,
 FEET = (0x804, 0x805, 0x816, 0x817)
 PAPPY_IDS = (1, 2, 3, 4, 5, 6, 7)                         # AnimPappy: rotation, translation, on/off
 BONESPRING_TYPE = 0x20    # Congar: initDynamics hooks springs on atMat 4, 8, 11, 13, 20, 22, 26, 28
+# the AnimBlends of the specials that have them (the state's constructor gives the type, its init the animation): ids the
+# game adds on top (BLEND_ADDITIVE, it sums weight * curve, so they hold deltas: layers) and ids it blends over the pose
+# (BLEND_STATIC: a full pose). The curves alone miss some (Congar's 167 moves a translation: the neck reaching out)
+# the GS state a node hands its children (ctx, +4 of GROUP): Robo-47's, word for word (VIF DIRECT, GIF tag A+D, ALPHA_1 0x44,
+# TEST_1 0x5040D = alpha test on, pass at >= 0x40, Z test as the game's default 0x5040C, ZBUF_1): cut-out textures
+ALPHA_TEST_CTX = struct.pack("<20I", 0, 0, 0x11000000, 0x51000004, 0x8003, 0x10000000, 0xE, 0,
+                             0x44, 0, 0x42, 0, 0x5040D, 0, 0x47, 0, 0x1000000, 0, 0x4E, 0)
+SPECIAL_BLENDS = {"MONKEY": ({161, 167}, {166}),    # StateSonicRoar
+                  "LAVA": ({161, 167}, {166}),      # StateLavaBlast
+                  "ROBOT": ({161, 166}, {167}),     # StateRobotSpecial
+                  "ASSBOSS": ({161, 166}, {167})}   # StateCannonHands (Goliath)
+SPRING_SLOTS = (4, 8, 11, 13, 20, 22, 26, 28)   # BoneSpring::update writes their translation every frame
 ALIASES = {"hand_l": 0x802, "hand_r": 0x803, "foot_l": 0x804, "foot_r": 0x805, "grabbed": 0x806, "grab": 0x807,
            "impale": 0x808, "chest": 0x809, "hold": 0x80A, "mouth": 0x80B, "head": 0x80C, "look": 0x80E,
            "extra1": 0x816, "extra2": 0x817}
@@ -125,6 +138,41 @@ def percentile(vals, q):
 
 # ---------------------------------------------------------------- the base monster
 
+def layer_anims(g, path):
+    """{animation address: id} of the base's layers (ngpanim.Game g of the .NGP at path, main instance): the ones the game adds
+    on top of the main animation (looking around, flinches, leans). A layer animates no translation (Togera) or only zeros
+    on translation channels that the idle keeps away from 0 (Ultra-V: deltas); a special's blends come from SPECIAL_BLENDS."""
+    img = g.img
+    tch = set()
+    for n, nd in g.nodes.items():
+        if nd.op == 17 and nd.ci == g.main:
+            tch.update(i for i in g.xform(n)["tidx"] if i >= 0)
+    all_anims = list(g.anims())
+    idle_t = {}
+    idle_an = next((an for aid, _k, _st, _et, _n, an in all_anims if aid == 90), None)
+    if idle_an is not None:
+        for _a, c in g.curves(idle_an):
+            if c.idx in tch:
+                idle_t[c.idx] = c.eval(img.f32(idle_an + 4))
+
+    def is_layer(an):
+        if not tch:
+            return False
+        tc = [c for _a, c in g.curves(an) if c.idx in tch]
+        if not tc:
+            return True
+        st, et = img.f32(an + 4), img.f32(an + 8)
+        steps = max(1, min(64, int(et - st)))
+        if any(abs(c.eval(st + (et - st) * i / steps)) > 1e-3 for c in tc for i in range(steps + 1)):
+            return False
+        return any(abs(idle_t.get(c.idx, 0.0)) > 1e-2 for c in tc)
+    m = re.match(r"[A-Z]+", os.path.basename(path).upper())
+    sp_add, sp_mix = SPECIAL_BLENDS.get(m.group() if m else "", ((), ()))
+    # the ids the game always adds count whatever their curves (Magmo's 140 moves a translation the idle keeps at 0)
+    return {an: aid for aid, _k, _st, _et, _n, an in all_anims
+            if aid in sp_add or (aid not in sp_mix and (aid in ngpanim.ADDITIVE_IDS or is_layer(an)))}
+
+
 class BaseInfo:
     """What the rig takes from the base: the main instance, templates, height, locators, textures, animations."""
 
@@ -135,8 +183,6 @@ class BaseInfo:
         g, img = self.game, self.game.img
         self.ci = g.main
         self.type = img.u32(self.ci) >> 18
-        if self.type == BONESPRING_TYPE:
-            raise RigError("Congar's code moves 8 of its bones by number (BoneSpring): pick another base")
         objs = sorted(o for o, (ci, _c, _s) in self.mb.skinned.items() if ci == self.ci)
         if not objs:
             raise RigError("%s: the main instance has no skinned OBJECT" % os.path.basename(path))
@@ -185,31 +231,16 @@ class BaseInfo:
         # animations of the main instance, first slot of each id
         ch = img.u32(self.ci + 0x20)
         actx = img.u32(self.ci + 0x10)
-        # a layer (looking around, flinches, leans) is added by the game on top of the main animation: it animates no
-        # translation (Togera) or only zeros on translation channels that the idle keeps away from 0 (Ultra-V: deltas)
-        tch = set()
+        rch = set()
         for n, nd in g.nodes.items():
             if nd.op == 17 and nd.ci == self.ci:
-                tch.update(i for i in g.xform(n)["tidx"] if i >= 0)
+                rch.update(i for i in g.xform(n)["ridx"] if i >= 0)
         all_anims = list(g.anims())
-        idle_t = {}
-        idle_an = next((an for aid, _k, _st, _et, _n, an in all_anims if aid == 90), None)
-        if idle_an is not None:
-            for _a, c in g.curves(idle_an):
-                if c.idx in tch:
-                    idle_t[c.idx] = c.eval(img.f32(idle_an + 4))
-
-        def is_layer(an):
-            if not tch:
-                return False
-            tc = [c for _a, c in g.curves(an) if c.idx in tch]
-            if not tc:
-                return True
-            st, et = img.f32(an + 4), img.f32(an + 8)
-            steps = max(1, min(64, int(et - st)))
-            if any(abs(c.eval(st + (et - st) * i / steps)) > 1e-3 for c in tc for i in range(steps + 1)):
-                return False
-            return any(abs(idle_t.get(c.idx, 0.0)) > 1e-2 for c in tc)
+        # the rotations some animation moves; one that leaves some of them without a curve (Congar's roar aim pose, 166,
+        # moves 5 bones) has the game keep those where the animation before left them
+        rot_of = {an: {c.idx for _a, c in g.curves(an) if c.idx in rch} for *_x, an in all_anims}
+        rot_used = set().union(*rot_of.values()) if rot_of else set()
+        layer = layer_anims(g, path)
         self.anims = {}
         for aid, k, st, et, _n, an in all_anims:
             if aid in self.anims:
@@ -218,7 +249,8 @@ class BaseInfo:
                                "head": bytes(img.d[an - BASE:an - BASE + 0x18]),
                                "ctx": bytes(img.d[actx + 60 * k - BASE:actx + 60 * k + 60 - BASE]),
                                "loop": img.u8(actx + 60 * k + 0x29),
-                               "layer": is_layer(an)}
+                               "layer": an in layer,
+                               "partial": bool(rot_used - rot_of[an])}
         if 90 not in self.anims:
             raise RigError("%s has no idle (90)" % os.path.basename(path))
         mp = img.u32(ch + 8)
@@ -259,6 +291,21 @@ def _locator_id(name):
     if m:
         return int(m.group(1), 16)
     return ALIASES.get(nm)
+
+
+def _to_png(data):
+    """A JPEG (Blender keeps a JPEG image as JPEG in the .glb) as PNG bytes, with Pillow (inside the mod kit's exe); None
+    without it or for another format."""
+    if data[:2] != b"\xff\xd8":
+        return None
+    try:
+        import io
+        from PIL import Image
+        out = io.BytesIO()
+        Image.open(io.BytesIO(data)).convert("RGBA").save(out, "PNG")
+        return out.getvalue()
+    except Exception:   # Pillow missing or the image unreadable: drawn white, as any image that is not PNG
+        return None
 
 
 def _clip_id(name):
@@ -609,6 +656,7 @@ class Rig:
             log("rigid parts with an animated scale or offset, each with its own OBJECT: %s" % ", ".join(
                 "%s (on %s)" % (r["name"], self.joints[r["holder"]].name) for r in self.rigid))
         self.clips = {}
+        twice = []
         for nm, clip in ed.clips.items():
             aid, loop = _clip_id(nm)
             if aid is None:
@@ -617,9 +665,11 @@ class Rig:
                 log("warning: %s: animation ids go up to %d; skipped" % (nm, ngpanim.MAX_ID))
                 continue
             if aid in self.clips:
-                log("warning: %s: id %d already given by %s; skipped" % (nm, aid, self.clips[aid][0]))
+                twice.append("%s (%s)" % (nm, self.clips[aid][0]))
                 continue
             self.clips[aid] = (nm, clip, loop)
+        if twice:   # the kit's own export has some: the base's second animation of an id
+            log("actions with an id already given, the first kept: %s" % ", ".join(twice))
         log("skeleton: %d joints (%d roots, main %s), %d locators, %d actions" % (
             len(self.joints), len(roots), self.joints[0].name, len(self.locs), len(self.clips)))
 
@@ -662,7 +712,7 @@ class Rig:
                 if os.path.exists(p):
                     data = open(p, "rb").read()
         if data is not None and data[:8] != b"\x89PNG\r\n\x1a\n":
-            return None, nm
+            data = _to_png(data)
         return data, nm
 
     def pose(self, clip, t):
@@ -797,7 +847,7 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
         if k2[0] == "img":
             png, what = rig.image_bytes(k2[1])
             if png is None:
-                log("warning: image %s is not a PNG inside or next to the .glb; drawn white" % what)
+                log("warning: image %s is not a PNG or JPEG inside or next to the .glb; drawn white" % what)
                 png = tex.png_bytes(4, 4, [(255, 255, 255, 255)] * 16)
         else:
             what = "color %02x%02x%02x" % k2[1][:3]
@@ -811,6 +861,16 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
     tex_ctx = dict(base.tex_ctx)
     for t in new_tex:
         tex_ctx[t] = base.tex_ctx[base.body_tex]
+    cutout = []   # new textures with see-through texels (fur cards, eyelashes): the model gets the alpha test
+    for t, (png, what) in sorted(new_tex.items()):
+        try:
+            _w, _h, px = tex.read_png(png)
+        except ValueError:
+            continue
+        if sum(1 for c in px if c[3] < 128) > len(px) // 200:
+            cutout.append(what)
+    if cutout:
+        log("alpha test on (see-through texels in %s)" % ", ".join(cutout))
 
     # ---- OBJECTs: per block, up to MAX_TEX textures each, every texture in its own sub-packets
     objects = []                   # (block, [texIds], {slot: [encoded triangles]})
@@ -976,6 +1036,13 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
             # a layer the base lacks (or has as a plain animation; `layers`, from a borrowed special): authored over the
             # pose it is added to, the first frame is that pose and the game adds the difference from it
             vals = {c: [x - v[0] for x in v] if c in layer_rot else v for c, v in vals.items()}
+        if clip is not None and ba is not None and ba["partial"] and not (own_layer or ba["layer"]):
+            # the base's animation holds some bones where the one before left them: so do the joints the action does not
+            # key (no curve), instead of the rest pose (the T of a downloaded model in Congar's roar)
+            held = [jt for jt in J if jt.node not in clip]
+            for jt in held:
+                for q in range(6):
+                    vals.pop(6 * jt.idx + q, None)   # the contact and AnimPappy channels keep the animation non-empty
         if own_layer or (ba is not None and ba["layer"]):
             # added to the main animation: only the rotations that leave the rest (rest angles are 0), as deltas
             vals = {c: v for c, v in vals.items() if c in layer_rot and max(abs(x) for x in v) > 1e-3}
@@ -1054,7 +1121,7 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
         o.ptr(a + 4, (mb.u32(tmpl + 4) & 0xF0000000) | start)
         nverts = sum(len(s.idx) for p in pkts for bb in p.batches for s in bb.sections)
         bits = mb.u32(tmpl + 0xC)
-        o.u32(a + 0xC, (bits & ~(0x1FFF << 16)) | (min(nverts, 0x1FFF) << 16))
+        o.u32(a + 0xC, (bits & ~(0x1FFF << 16)) | (min(nverts, 0x1FFF) << 16) | ngpmesh.TWO_SIDED)
         pts = [tuple(struct.unpack("<f", struct.pack("<I", v[c]))[0] for c in range(3)) for p in pkts for bb in p.batches
                for v in bb.pos]
         all_pts += pts
@@ -1095,11 +1162,16 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
     for i, (cid, c) in enumerate(ids_map):
         o.u16(mp + 4 + 4 * i, cid)
         o.u16(mp + 6 + 4 * i, c)
+    # atMat slot of each transform: Congar's BoneSprings (initDynamics) write the translation of fixed slots every frame,
+    # so on that base the tree skips them and they stay spare matrices that no node draws
+    skip = set(SPRING_SLOTS) if base.type == BONESPRING_TYPE else set()
+    mslot = [q for q in range(len(xf) + len(skip)) if q not in skip][:len(xf)]
+    nmat = max([mslot[-1] + 1] + [q + 1 for q in skip])
     na = len(anims)
     ch = o.alloc(0xC + 4 * na, 16)
     o.u16(ch, na)
     o.u16(ch + 2, nch)
-    o.u16(ch + 4, len(xf))
+    o.u16(ch + 4, nmat)
     o.ptr(ch + 8, mp)
     abits = [0] * ((nch + 7) // 8)
     for c in angular:
@@ -1151,11 +1223,13 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
         for c in range(3):
             o.f(val + 4 * r["sidx"][c], r["s0"][c])
     dirty = o.alloc(nch // 8 + 1, 4)
-    atm = o.alloc(64 * len(xf), 16)
+    atm = o.alloc(64 * nmat, 16)
+    for q in skip:
+        o.mat(atm + 64 * q, eye())
     for jt in J:
-        o.mat(atm + 64 * jt.idx, jt.local)
+        o.mat(atm + 64 * mslot[jt.idx], jt.local)
     for k, r in enumerate(RG):
-        o.mat(atm + 64 * (nj + k), r["local0"])
+        o.mat(atm + 64 * mslot[nj + k], r["local0"])
     amp = o.alloc(4 * len(outs), 4)
     for i, (_j, b, s) in enumerate(outs):
         o.ptr(amp + 4 * i, blk_addr[b] + 0x10 + 0x40 * s)
@@ -1200,7 +1274,7 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
         o.mat(a + 0x80, eye())
         mb.d[a + 0xC1 - BASE] = 0x3F
         o.u16(a + 0xC2, 1 | (4 if is_main else 0))
-        o.u32(a + 0xC4, q)
+        o.u32(a + 0xC4, mslot[q])
         for k, spec in enumerate(kid_specs):
             o.ptr(a + 0xCC + 4 * k, emit(spec))
         return a
@@ -1317,6 +1391,10 @@ def build(base_path, glb_path, out_dir, name=None, front=None, scale=None, heigh
     o.f(grp + 0x1C, rad)
     for k, (a, _c) in enumerate(obj_addr):
         o.ptr(grp + 0x20 + 4 * k, a)
+    if cutout:
+        gc = o.alloc(len(ALPHA_TEST_CTX), 16)
+        o.raw(gc, ALPHA_TEST_CTX)
+        o.ptr(grp + 4, gc)
     top_node = grp
     if base.lod is not None:
         lod = base.lod
@@ -1404,7 +1482,7 @@ def rigid_object(o, mb, tmpl, base, tex_id, ctx, tris):
     o.ptr(a + 4, start)
     nverts = sum(len(s.idx) for b in pkt.batches for s in b.sections)
     bits = mb.u32(tmpl + 0xC)
-    o.u32(a + 0xC, (bits & ~(0x1FFF << 16)) | (min(nverts, 0x1FFF) << 16))
+    o.u32(a + 0xC, (bits & ~(0x1FFF << 16)) | (min(nverts, 0x1FFF) << 16) | ngpmesh.TWO_SIDED)
     ctr, rad = sphere([c[0] for t in tris for c in t])
     for c in range(3):
         o.f(a + 0x10 + 4 * c, ctr[c])

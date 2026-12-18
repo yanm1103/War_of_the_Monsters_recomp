@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WotM Mod kit: model facing</title>
+<style>
+  /* the mod kit's look (tools/modkit_web/style.css): the game's menus */
+  :root { --ui: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; --text: "Segoe UI", system-ui, sans-serif;
+          --frame: rgba(222, 222, 228, .42); --line2: rgba(255, 255, 255, .22); --fg: #ece8df; --dim: #9a978f; --orange: #f08a2c; --red: #ff5534; }
+  html, body { margin: 0; height: 100%; color: var(--fg); font: 14px/1.4 var(--ui); overflow: hidden;
+               background: radial-gradient(ellipse 70% 45% at 50% 100%, rgba(255, 140, 60, .16), transparent 70%),
+                           radial-gradient(ellipse 60% 70% at 50% 30%, rgba(80, 100, 160, .14), transparent 70%), linear-gradient(#0e1119, #050608); }
+  #view { position: absolute; inset: 0; }
+  .panel { position: absolute; top: 16px; left: 16px; width: 350px; background: rgba(7, 8, 11, .9); border: 2px solid var(--frame);
+           border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); max-height: calc(100% - 110px); overflow: auto; }
+  h1 { margin: 0 0 8px; font: 600 15px var(--ui); letter-spacing: .24em; text-transform: uppercase; color: var(--orange); }
+  p { margin: 0 0 10px; color: #c4c0b6; font: 13px/1.45 var(--text); }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .row span { width: 64px; flex: none; color: var(--dim); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; }
+  .row b { width: 52px; flex: none; text-align: center; font-weight: 600; }
+  button { flex: 1; background: rgba(18, 20, 26, .9); color: var(--fg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 6px;
+           cursor: pointer; font: 600 11.5px/1.15 var(--ui); letter-spacing: .1em; text-transform: uppercase; }
+  button:hover { border-color: var(--orange); color: #fff; box-shadow: 0 0 10px rgba(240, 138, 44, .28); }
+  button:disabled, select:disabled { opacity: .4; cursor: default; box-shadow: none; }
+  .row button { letter-spacing: .05em; }
+  .primary { background: linear-gradient(#f59a3e, #d9621a); border-color: #ffb672; color: #1b0c03; font-weight: 700; }
+  .primary:hover { background: linear-gradient(#ffad55, #e8712a); color: #120700; box-shadow: 0 0 16px rgba(255, 140, 50, .55); }
+  .rs { flex: 1; min-width: 0; accent-color: var(--orange); }
+  .rn { width: 58px; flex: none; background: rgba(0, 0, 0, .45); color: var(--fg); border: 1px solid var(--line2); border-radius: 6px; padding: 4px;
+        font: 13px var(--ui); }
+  select { flex: 1; min-width: 0; background: rgba(0, 0, 0, .45); color: var(--fg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px;
+           font: 13.5px var(--ui); }
+  select option { background: #121318; }
+  label { display: block; margin: 2px 0 8px; color: #c4c0b6; font: 13px var(--text); }
+  input[type=checkbox] { accent-color: var(--orange); }
+  #steps, #status { color: var(--dim); font: 12.5px var(--text); min-height: 1.4em; margin: 4px 0 10px; }
+  #status.err { color: #ff8a72; }
+  #selName { font-weight: 600; margin: 0 0 8px; min-height: 1.4em; overflow-wrap: anywhere; color: var(--red); font-size: 15px; }
+  #playbar { position: absolute; left: 398px; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: center;
+             background: rgba(7, 8, 11, .9); border: 2px solid var(--frame); border-radius: 12px; padding: 8px 12px; }
+  #playbar select { flex: 0 1 320px; }
+  #playbar button { flex: none; width: 80px; }
+  #playbar .speed { flex: none; width: 76px; }
+  #frame { flex: 1; min-width: 60px; accent-color: var(--orange); }
+  #frameNo { flex: none; width: 64px; text-align: right; color: var(--dim); font: 12px var(--text); }
+  .tag { position: absolute; bottom: 80px; padding: 4px 12px; background: rgba(7, 8, 11, .85); border: 1px solid var(--line2); border-radius: 12px;
+         color: var(--orange); font: 600 12px var(--ui); letter-spacing: .2em; text-transform: uppercase; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl { position: absolute; transform: translate(-50%, -150%); padding: 1px 6px; border-radius: 4px; white-space: nowrap;
+         background: rgba(7, 8, 11, .8); color: var(--fg); font-size: 12px; }
+  .lbl.strong { background: rgba(217, 98, 26, .9); color: #fff; font-weight: 600; }
+  #done { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 6, 9, .92);
+          font: 600 18px var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--orange); }
+  ::-webkit-scrollbar { width: 11px; height: 11px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 6px; border: 3px solid transparent; background-clip: padding-box; }
+</style>
+<script type="importmap">
+{"imports": {"three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/"}}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="labels"></div>
+<div class="panel" id="panel1">
+  <h1>Make sure your model faces you</h1>
+  <p id="hint">Turn it until it stands on its feet and looks at you, like the monster next to it.</p>
+  <div class="row"><span>Turn</span><button data-t="z90">&#8630; Left</button><button data-t="z-90">Right &#8631;</button></div>
+  <div class="row"><span>Tip</span><button data-t="x-90">Forward</button><button data-t="x90">Back</button></div>
+  <div class="row"><span>Roll</span><button data-t="y90">&#8634; Left</button><button data-t="y-90">Right &#8635;</button></div>
+  <div id="steps"></div>
+  <div class="row"><button id="reset">Reset</button><button id="cancel">Cancel</button><button id="ok" class="primary">OK</button></div>
+</div>
+<div class="panel" id="panel2" style="display: none">
+  <h1>Match the bones</h1>
+  <p id="hint2">Each bone of your model follows the bone of the monster with the same color; the gray ones go along with the
+    bone above them. Point at a bone to see its name; click it (Shift adds more, double click centers the view on it) to change what it follows or to
+    turn it, for example to close an open hand.</p>
+  <div id="selName">Nothing selected</div>
+  <div class="row"><span>Follows</span><select id="from"></select></div>
+  <div class="row"><span>Forward</span><input type="range" class="rs" id="s0" min="-180" max="180" step="5" value="0"><input type="number" class="rn" id="n0" min="-180" max="180" step="1" value="0"></div>
+  <div class="row"><span>Sideways</span><input type="range" class="rs" id="s1" min="-180" max="180" step="5" value="0"><input type="number" class="rn" id="n1" min="-180" max="180" step="1" value="0"></div>
+  <div class="row"><span>Around</span><input type="range" class="rs" id="s2" min="-180" max="180" step="5" value="0"><input type="number" class="rn" id="n2" min="-180" max="180" step="1" value="0"></div>
+  <label><input type="checkbox" id="mirror" checked> The same on the other side</label>
+  <div class="row"><button id="below">Select the bones below</button><button id="clearTurn">No turn</button></div>
+  <div class="row"><button id="automap">Automatic map</button></div>
+  <div id="status"></div>
+  <div class="row"><button id="back">Back</button><button id="cancel2">Cancel</button><button id="ok2" class="primary">OK</button></div>
+</div>
+<div id="playbar" style="display: none">
+  <select id="anim" title="An animation of the monster, played by both"><option value="">Standing still (rest pose)</option></select>
+  <button id="play" disabled>Pause</button>
+  <input type="range" id="frame" min="0" max="0" step="1" value="0" disabled title="Frame">
+  <span id="frameNo"></span>
+  <select id="speed" class="speed" title="Speed"><option value="1">1&times;</option><option value="0.5">0.5&times;</option><option value="0.25">0.25&times;</option></select>
+</div>
+<div class="tag" id="tagBase" style="left: 28%">monster</div>
+<div class="tag" id="tagModel" style="left: 64%">your model</div>
+<div id="done">You can close this tab and go back to the mod kit.</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });   // the page's stage shows through
+renderer.setPixelRatio(window.devicePixelRatio);
+THREE.ColorManagement.enabled = false;   // colors as written (hex, HSL), like the textures
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = null;
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 10000);
+// The game's look (as the model museum and the port draw it): texture * vertex color * (ambient + directional * max(0, n.L)),
+// the light from over the camera's shoulder, the colors as stored. The game's triangles come from PS2 strips whose winding
+// says nothing about the front, so every material is double-sided, and three.js would turn the normal of a triangle seen
+// "from the back" around and light it from the wrong side (dark patches): that flip is taken out of the shader.
+{
+  const YAW = THREE.MathUtils.degToRad(35), PITCH = THREE.MathUtils.degToRad(8);
+  const dir = new THREE.Vector3(Math.sin(YAW) * Math.cos(PITCH), Math.sin(PITCH), -Math.cos(YAW) * Math.cos(PITCH));
+  const c = new THREE.PerspectiveCamera();
+  c.position.copy(dir);
+  c.lookAt(0, 0, 0);
+  c.updateMatrixWorld(true);
+  const L = new THREE.Vector3(Math.sin(YAW - 0.7) * 0.6, 0.8, -Math.cos(YAW - 0.7) * 0.6).normalize();
+  const sun = new THREE.DirectionalLight(0xffffff, 0.6 * Math.PI);
+  sun.position.copy(c.worldToLocal(dir.clone().add(L)).normalize());
+  camera.add(sun, sun.target);
+  scene.add(camera, new THREE.AmbientLight(0xffffff, 0.7 * Math.PI));
+}
+const GAME_NORMALS = THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '');
+function gameMaterial(m) {
+  const n = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest,
+                                            side: m.side, depthWrite: m.depthWrite, opacity: m.opacity, name: m.name });
+  if (n.map) n.map.colorSpace = THREE.NoColorSpace;
+  n.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', GAME_NORMALS); };
+  n.customProgramCacheKey = () => 'gameNormals';
+  m.dispose();
+  return n;
+}
+function gameLook(g) {
+  g.scene.traverse(o => {
+    if (o.isMesh && o.material) o.material = Array.isArray(o.material) ? o.material.map(gameMaterial) : gameMaterial(o.material);
+  });
+  return g;
+}
+const controls = new OrbitControls(camera, renderer.domElement);
+
+const info = await (await fetch('info.json')).json();
+const baseName = info.base || 'the monster';
+$('tagBase').textContent = info.base || 'monster';
+$('tagModel').textContent = info.model || 'your model';
+$('hint').textContent = 'Turn it until it stands on its feet and looks at you, like ' + baseName + ' next to it.';
+$('hint2').textContent = $('hint2').textContent.replace('the monster', baseName);
+$('ok').textContent = info.bones ? 'Next' : 'OK';
+
+const loader = new GLTFLoader();
+const load = url => new Promise((ok, bad) => loader.load(url, ok, undefined, bad)).then(gameLook);
+const [base, model] = await Promise.all([load('base.glb'), load('model.glb')]);
+scene.add(base.scene, model.scene);
+const node = model.scene.getObjectByName('model');   // child of the "WotM" root: its parent space is the game's (x right, y front, z up)
+let cur = model.scene;                               // the model shown: the file's (step 1) or its rest with the map (step 2)
+
+// the monster faces -Z here (game +Y): the camera stands on that side, so screen right is -X
+const bb = new THREE.Box3().setFromObject(base.scene);
+const H = bb.max.y - bb.min.y || 1;
+const margin = H * 0.15;   // each model stands its own half width (arms out in a T pose) plus this away from the middle line
+base.scene.position.set(margin + (bb.max.x - bb.min.x) / 2 - (bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+const grid = new THREE.GridHelper(H * 4, 16, 0x50545e, 0x2c2f36);
+scene.add(grid);
+
+function place() {   // the model as tall as the monster, on the ground, on the right of the screen
+  cur.scale.setScalar(1);
+  cur.position.set(0, 0, 0);
+  cur.updateMatrixWorld(true);
+  let b = new THREE.Box3().setFromObject(cur);
+  const h = b.max.y - b.min.y || 1;
+  cur.scale.setScalar(H / h);
+  cur.updateMatrixWorld(true);
+  b = new THREE.Box3().setFromObject(cur);
+  cur.position.set(-margin - (b.max.x - b.min.x) / 2 - (b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+  cur.updateMatrixWorld(true);
+  return b.max.x - b.min.x;
+}
+const span = (bb.max.x - bb.min.x) + place() + 2 * margin;   // both models side by side fill the view's width
+camera.position.set(0, H * 0.6, -Math.max(H * 3.2, span * 1.5));
+controls.target.set(0, H * 0.5, 0);
+controls.update();
+
+// ---------------------------------------------------------------- step 1: facing
+const steps = [];
+const axes = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const TURN_NAMES = { z90: 'turn left', 'z-90': 'turn right', 'x-90': 'tip forward', x90: 'tip back', y90: 'roll left', 'y-90': 'roll right' };
+const qOf = t => new THREE.Quaternion().setFromAxisAngle(axes[t[0]], THREE.MathUtils.degToRad(parseInt(t.slice(1))));
+const keyOf = q => { const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements; return [0, 1, 2, 4, 5, 6, 8, 9, 10].map(i => Math.round(m[i])).join(','); };
+// the 24 ways a model can stand after quarter turns, each with the shortest run of buttons that gets there
+const SHORTEST = (() => {
+  const best = new Map([[keyOf(new THREE.Quaternion()), []]]);
+  let front = [[new THREE.Quaternion(), []]];
+  while (front.length) {
+    const next = [];
+    for (const [q, path] of front) {
+      for (const t of Object.keys(TURN_NAMES)) {
+        const q2 = qOf(t).multiply(q);   // as premultiply: the new turn about the game's axes, after the others
+        const k = keyOf(q2);
+        if (!best.has(k)) { best.set(k, [...path, t]); next.push([q2, [...path, t]]); }
+      }
+    }
+    front = next;
+  }
+  return best;
+})();
+function turnBy(list) {   // apply turns, then keep only the net one (a full circle comes back to nothing)
+  const q = node.quaternion.clone();
+  for (const t of list) q.premultiply(qOf(t));
+  steps.length = 0;
+  steps.push(...(SHORTEST.get(keyOf(q)) || []));
+  node.quaternion.identity();
+  for (const t of steps) node.quaternion.premultiply(qOf(t));
+  place();
+  show();
+}
+function show() {
+  const s = steps.map(t => TURN_NAMES[t]).join(', ');
+  $('steps').textContent = steps.length ? 'Turned: ' + s.charAt(0).toUpperCase() + s.slice(1) + '.' : 'As read from the file.';
+}
+for (const b of document.querySelectorAll('button[data-t]')) b.onclick = () => turnBy([b.dataset.t]);
+$('reset').onclick = () => { node.quaternion.identity(); steps.length = 0; place(); show(); };
+let sent = false;
+let cfg = null;   // the bone map (step 2), as retarget.py reads it
+function send(ok) {
+  if (sent) return;
+  sent = true;
+  navigator.sendBeacon('done', JSON.stringify({ ok, turn: steps.join(','), cfg: ok ? cfg : null }));
+  if (window.parent !== window) {   // inside the mod kit: it closes this page and the import goes on in its Messages
+    window.parent.postMessage({ wotmTaskPage: ok ? 'ok' : 'cancel' }, '*');
+    return;
+  }
+  $('done').style.display = 'flex';
+}
+$('ok').onclick = () => info.bones ? enterBones() : send(true);
+$('cancel').onclick = () => send(false);
+$('cancel2').onclick = () => send(false);
+window.addEventListener('pagehide', () => send(false));
+show();
+
+// ---------------------------------------------------------------- step 2: bones
+let joints = [];        // the model's: {name, parent, pos (game axes), kept}
+let boneNames = [];     // the monster's bones a joint can follow
+const sel = new Set();  // selected joint indices
+const markers = { model: [], base: new Map() };   // bones (Blender-style): model joint index -> bone; base bone name -> bone
+let modelGroup = null, baseGroup = null, busy = 0, pending = null, hover = null;
+let baseRig = null;     // the monster's bone objects and parents, to draw its bones as it moves
+const R = H * 0.012;
+const gray = new THREE.Color(0x8d919b);
+const white = new THREE.Color(0xffffff);
+const dark = new THREE.Color(0x15171b);
+const hoverColor = new THREE.Color(0xffd24a);
+
+// a bone as Blender draws it: head at the joint, a square waist at 10% of the length, tail toward the child
+const octa = (() => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0.1, 0, 0, 0.1, 1, -1, 0.1, 0, 0, 0.1, -1, 0, 1, 0], 3));
+  g.setIndex([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4, 5, 1, 2, 5, 2, 3, 5, 3, 4, 5, 4, 1]);
+  return g;
+})();
+const octaEdges = new THREE.EdgesGeometry(octa);
+const UP = new THREE.Vector3(0, 1, 0);
+function setBone(g, head, tail, minW) {   // places a bone from head to tail (also every frame of an animation)
+  const dir = tail.clone().sub(head);
+  const len = Math.max(dir.length(), 1e-4);
+  const w = Math.max(len * 0.1, minW);
+  g.scale.set(w, len, w);
+  g.position.copy(head);
+  g.quaternion.setFromUnitVectors(UP, dir.normalize());
+  g.userData.mid = head.clone().add(tail).multiplyScalar(0.5);
+}
+function boneMesh(head, tail, minW) {
+  const g = new THREE.Group();
+  const fill = new THREE.Mesh(octa, new THREE.MeshBasicMaterial({ color: gray, transparent: true, opacity: 0.6, depthTest: false, side: THREE.DoubleSide }));
+  const edge = new THREE.LineSegments(octaEdges, new THREE.LineBasicMaterial({ color: dark, transparent: true, depthTest: false }));
+  fill.renderOrder = 10;
+  edge.renderOrder = 11;
+  g.add(fill, edge);
+  g.userData = { fill, edge };
+  setBone(g, head, tail, minW);
+  return g;
+}
+// tails: toward the only child; with several, toward their middle (a hand to its fingers), or halfway to the farthest when the
+// middle sits on the joint (hips between the legs and the spine); a leaf goes on along its parent by 40%; a lone root goes up
+function tails(pos, parent, up) {
+  const kids = pos.map(() => []);
+  parent.forEach((p, i) => { if (p !== null && p >= 0) kids[p].push(i); });
+  return pos.map((h, i) => {
+    const ks = kids[i].filter(k => pos[k].distanceTo(h) > 1e-4);
+    if (ks.length === 1) return pos[ks[0]].clone();
+    if (ks.length > 1) {
+      const m = new THREE.Vector3();
+      ks.forEach(k => m.add(pos[k]));
+      m.divideScalar(ks.length);
+      const kf = ks.reduce((a, b) => (pos[a].distanceTo(h) >= pos[b].distanceTo(h) ? a : b));
+      if (m.distanceTo(h) > 0.3 * pos[kf].distanceTo(h)) return m;
+      return h.clone().lerp(pos[kf], 0.5);
+    }
+    const p = parent[i];
+    if (p === null || p < 0 || pos[p].distanceTo(h) < 1e-4) return h.clone().add(up.clone().multiplyScalar(R * 3));
+    return h.clone().add(h.clone().sub(pos[p]).multiplyScalar(0.4));
+  });
+}
+
+function boneColor(name) {
+  const i = boneNames.indexOf(name);
+  return i < 0 ? gray.clone() : new THREE.Color().setHSL((i * 0.618034) % 1, 0.8, 0.58);
+}
+function entry(name) { return (cfg.bones || {})[name]; }
+function chainOf(name) { return (cfg.chains || []).find(c => c.joints.includes(name)); }
+function fromOf(name) {   // the bone a joint follows (the first of a blend), or null when it goes along with the joint above
+  const e = entry(name);
+  if (e && e.from) return typeof e.from === 'string' ? e.from : e.from[0];
+  const c = chainOf(name);
+  if (c) {
+    const i = c.joints.indexOf(name);
+    return c.from[Math.round(i * (c.from.length - 1) / Math.max(1, c.joints.length - 1))];
+  }
+  return null;
+}
+function mirrorName(n) {
+  const tries = [[/^([LR])(?=[A-Z0-9_.\s-])/, m => m === 'L' ? 'R' : 'L'],
+                 [/(?<=[_.\s:-])([LRlr])(?=$|[_.\s-])/, m => ({ L: 'R', R: 'L', l: 'r', r: 'l' })[m]],
+                 [/Left|Right|left|right/, m => ({ Left: 'Right', Right: 'Left', left: 'right', right: 'left' })[m]]];
+  for (const [re, f] of tries) {
+    if (re.test(n)) {
+      const m = n.replace(re, f);
+      if (m !== n && joints.some(j => j.name === m)) return m;
+    }
+  }
+  return null;
+}
+function mirrorBone(b) {   // L_Hand_bone25 -> R_Hand_bone18 (by the label); a bone without a side label has no mirror
+  const lab = b.replace(/_?bone\d+$/, '');
+  const m = /^([LR])_/.exec(lab);
+  if (!m) return lab === '' ? null : b;
+  const want = (m[1] === 'L' ? 'R' : 'L') + lab.slice(1) + '_bone';
+  return boneNames.find(x => x.startsWith(want)) || null;
+}
+
+function setTranslucent(root, on) {
+  root.traverse(o => {
+    for (const m of [].concat(o.material || [])) {
+      m.transparent = on;
+      m.opacity = on ? 0.35 : 1;
+      m.depthWrite = !on;
+    }
+  });
+}
+
+function buildBaseMarkers() {
+  if (baseGroup) return;
+  baseGroup = new THREE.Group();
+  scene.add(baseGroup);
+  base.scene.updateMatrixWorld(true);
+  const set = new Set(boneNames);
+  const objs = boneNames.map(n => base.scene.getObjectByName(n));
+  const names = boneNames.filter((n, i) => objs[i]);
+  const os = objs.filter(Boolean);
+  const pos = os.map(o => o.getWorldPosition(new THREE.Vector3()));
+  const parent = os.map(o => {
+    let up = o.parent;
+    while (up && !set.has(up.name)) up = up.parent;
+    return up ? names.indexOf(up.name) : null;
+  });
+  const tl = tails(pos, parent, new THREE.Vector3(0, 1, 0));
+  baseRig = { objs: os, parent, bones: [] };
+  names.forEach((n, i) => {
+    const b = boneMesh(pos[i], tl[i], R * 0.2);
+    b.userData.bone = n;
+    baseGroup.add(b);
+    markers.base.set(n, b);
+    baseRig.bones.push(b);
+  });
+}
+function followBase() {   // the monster's bones where its animation has them now
+  if (!baseRig) return;
+  base.scene.updateMatrixWorld(true);
+  const pos = baseRig.objs.map(o => o.getWorldPosition(new THREE.Vector3()));
+  const tl = tails(pos, baseRig.parent, UP);
+  baseRig.bones.forEach((b, i) => setBone(b, pos[i], tl[i], R * 0.2));
+}
+function buildModelMarkers() {
+  const holder = cur.getObjectByName('model');
+  if (modelGroup) modelGroup.parent.remove(modelGroup);
+  modelGroup = new THREE.Group();
+  holder.add(modelGroup);
+  const k = cur.scale.x || 1;
+  const pos = joints.map(j => new THREE.Vector3(...j.pos));
+  const tl = tails(pos, joints.map(j => j.parent), new THREE.Vector3(0, 0, 1));   // the model's node is in the game's axes: z up
+  markers.model = joints.map((j, i) => {
+    const b = boneMesh(pos[i], tl[i], R * 0.2 / k);
+    b.userData.joint = i;
+    modelGroup.add(b);
+    return b;
+  });
+}
+function look(b, color, selected, hovered) {
+  const u = b.userData;
+  u.fill.material.color.copy(selected ? color.clone().lerp(white, 0.55) : color);
+  u.fill.material.opacity = selected ? 0.9 : 0.6;
+  u.edge.material.color.copy(hovered ? hoverColor : selected ? white : dark);
+}
+function paint() {
+  const used = new Set();
+  joints.forEach((j, i) => {
+    const b = fromOf(j.name);
+    if (b) used.add(b);
+    look(markers.model[i], b ? boneColor(b) : gray, sel.has(i), hover === markers.model[i]);
+  });
+  const selBones = new Set([...sel].map(i => fromOf(joints[i].name)).filter(Boolean));
+  for (const [n, b] of markers.base) look(b, used.has(n) ? boneColor(n) : gray, selBones.has(n), hover === b);
+  panel();
+}
+
+// names: on the bone under the mouse, the selected joints and the monster's bones they follow
+const labelBox = $('labels');
+const labelPool = [];
+function labels() {
+  const want = [];
+  const add = (b, text, strong) => { if (b) want.push([b, text, strong]); };
+  if ($('panel2').style.display !== 'none') {
+    const shown = new Set();
+    [...sel].slice(0, 16).forEach(i => {
+      add(markers.model[i], joints[i].name, true);
+      const f = fromOf(joints[i].name);
+      if (f && !shown.has(f)) { shown.add(f); add(markers.base.get(f), f, true); }
+    });
+    if (hover) add(hover, hover.userData.bone || joints[hover.userData.joint].name, false);
+  }
+  const r = renderer.domElement.getBoundingClientRect();
+  want.forEach(([b, text, strong], k) => {
+    let d = labelPool[k];
+    if (!d) { d = document.createElement('div'); d.className = 'lbl'; labelBox.appendChild(d); labelPool.push(d); }
+    const p = b.parent.localToWorld(b.userData.mid.clone()).project(camera);
+    d.style.display = p.z < 1 ? '' : 'none';
+    d.style.left = ((p.x + 1) / 2 * r.width) + 'px';
+    d.style.top = ((1 - p.y) / 2 * r.height) + 'px';
+    d.textContent = text;
+    d.classList.toggle('strong', strong);
+  });
+  for (let k = want.length; k < labelPool.length; k++) labelPool[k].style.display = 'none';
+}
+function turnOf(name) { const e = entry(name); return (e && e.turn) || [0, 0, 0]; }
+function panel() {
+  const names = [...sel].map(i => joints[i].name);
+  $('selName').textContent = names.length ? (names.length > 4 ? names.slice(0, 4).join(', ') + ' and ' + (names.length - 4) + ' more' : names.join(', ')) : 'Nothing selected';
+  const fs = $('from');
+  fs.innerHTML = '';
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; fs.appendChild(o); };
+  opt('', '(goes along with the bone above)');
+  for (const b of boneNames) opt(b, b);
+  const vals = new Set(names.map(n => {
+    const e = entry(n);
+    if (chainOf(n)) return '__chain';
+    if (e && Array.isArray(e.from)) return '__blend:' + e.from[0] + ' + ' + e.from[1];
+    return (e && e.from) || '';
+  }));
+  if (vals.size === 1) {
+    const v = [...vals][0];
+    if (v === '__chain') opt('__chain', 'a chain (tail) of the map file');
+    else if (v.startsWith('__blend:')) opt(v, 'a blend of ' + v.slice(8));
+    fs.value = v;
+  } else if (vals.size > 1) {
+    opt('__many', '(different ones)');
+    fs.value = '__many';
+  }
+  fs.disabled = !names.length;
+  for (let a = 0; a < 3; a++) {   // the selection's angle; several different ones show empty (typing sets them all)
+    const ts = new Set(names.map(n => turnOf(n)[a]));
+    const one = names.length && ts.size === 1 ? [...ts][0] : null;
+    if (document.activeElement !== $('s' + a)) $('s' + a).value = one === null ? 0 : one;
+    if (document.activeElement !== $('n' + a)) $('n' + a).value = one === null ? '' : one;
+    $('n' + a).placeholder = names.length && one === null ? '\u2014' : '';
+    $('s' + a).disabled = $('n' + a).disabled = !names.length;
+  }
+  for (const b of document.querySelectorAll('#below, #clearTurn')) b.disabled = !names.length;
+  const n = joints.filter(j => fromOf(j.name)).length;
+  if (!busy && !$('status').classList.contains('err'))
+    $('status').textContent = n + ' of ' + joints.length + ' joints follow a bone of ' + baseName + '.';
+}
+
+function edit(names, f) {   // f(name, mirrored) changes cfg.bones[name]; with the box ticked, the other side gets the same
+  cfg.bones = cfg.bones || {};
+  const done = new Set();
+  for (const n of names) {
+    f(n, false);
+    done.add(n);
+  }
+  if ($('mirror').checked) {
+    for (const n of names) {
+      const m = mirrorName(n);
+      if (m && !done.has(m)) { f(m, true); done.add(m); }
+    }
+  }
+  paint();
+  preview();
+}
+function tidy(name, e) {
+  if (e.turn && e.turn.every(x => !x)) delete e.turn;
+  if (Object.keys(e).length) cfg.bones[name] = e; else delete cfg.bones[name];
+}
+$('from').onchange = () => {
+  const v = $('from').value;
+  if (v.startsWith('__')) return;
+  edit([...sel].map(i => joints[i].name), (n, mirrored) => {
+    if (chainOf(n)) return;   // the joints of a tail chain change in the map file
+    const b = v && mirrored ? mirrorBone(v) : v;
+    if (v && !b) return;
+    const e = entry(n) || {};
+    const ne = {};
+    if (b) ne.from = b;
+    if (b && e.move) ne.move = true;
+    if (b && e.level) ne.level = true;
+    if (e.turn) ne.turn = e.turn;
+    tidy(n, ne);
+  });
+};
+function setTurn(a, v) {   // the selection's angle about axis a (degrees, -180..180)
+  if (!Number.isFinite(v)) return;
+  v = Math.max(-180, Math.min(180, Math.round(v)));
+  edit([...sel].map(i => joints[i].name), (n, mirrored) => {
+    const e = Object.assign({}, entry(n) || {});
+    const t = (e.turn || [0, 0, 0]).slice();
+    t[a] = mirrored && a > 0 ? -v : v;   // across the middle, the y and z turns go the other way
+    e.turn = t;
+    tidy(n, e);
+  });
+}
+for (let a = 0; a < 3; a++) {   // dragging redraws as it goes (one preview at a time, the last one wins); typing on Enter or leaving
+  $('s' + a).addEventListener('input', () => { $('n' + a).value = $('s' + a).value; setTurn(a, parseFloat($('s' + a).value)); });
+  $('n' + a).addEventListener('change', () => { $('s' + a).value = $('n' + a).value; setTurn(a, parseFloat($('n' + a).value)); });
+}
+$('clearTurn').onclick = () => edit([...sel].map(i => joints[i].name), n => {
+  const e = Object.assign({}, entry(n) || {});
+  delete e.turn;
+  tidy(n, e);
+});
+$('below').onclick = () => {
+  let grew = true;
+  while (grew) {
+    grew = false;
+    joints.forEach((j, i) => { if (j.parent !== null && sel.has(j.parent) && !sel.has(i)) { sel.add(i); grew = true; } });
+  }
+  paint();
+};
+
+function status(t, err) {
+  $('status').textContent = t;
+  $('status').classList.toggle('err', !!err);
+}
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', body: JSON.stringify(body) });
+  return r.json();
+}
+async function show2(r) {   // the model at its new rest, the markers on it
+  joints = r.joints;
+  boneNames = r.bones;
+  const g = await load('rest.glb?v=' + r.v);
+  scene.remove(cur);
+  if (cur !== model.scene) cur.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  cur = g.scene;
+  scene.add(cur);
+  place();
+  setTranslucent(cur, true);
+  buildBaseMarkers();
+  buildModelMarkers();
+  restMesh(!anim.scene);   // while an animation plays, the moving model stays until the new one comes
+  paint();
+}
+async function preview(auto) {   // asks the server for the rest with this map; one request at a time, the last one wins
+  if (busy) { pending = auto ? 'auto' : 'map'; return; }
+  busy = 1;
+  status('Updating…');
+  try {
+    const r = auto === 'start' ? await post('bones', { turn: steps.join(',') })
+            : auto ? await post('bones', { turn: steps.join(','), auto: true })
+            : await post('preview', { turn: steps.join(','), cfg });
+    if (r.error) { status(r.error, true); }
+    else {
+      if (auto) cfg = r.cfg;   // a new map; after an edit the page's own map stays (edits made while this one was on the way)
+      status('');
+      await show2(r);
+      if (anim.clip) await loadAnim();
+    }
+  } catch (e) {
+    status(String(e), true);
+  }
+  busy = 0;
+  panel();
+  if (pending) { const p = pending; pending = null; preview(p === 'auto'); }
+}
+// ---------------------------------------------------------------- an animation of the monster, on both
+const FPS = 60;
+const anim = { clip: null, t: 0, playing: true, speed: 1, dur: 0, scene: null, mixer: null, v: 0, rig: null };
+const baseMixer = new THREE.AnimationMixer(base.scene);
+const baseClips = new Map(base.animations.filter(c => /^a\d{3}$/.test(c.name)).map(c => [c.name, c]));
+const animIds = await fetch('anim_ids.json').then(r => r.ok ? r.json() : null).catch(() => null);
+function clipLabel(nm) {   // "1  Walk", "10  Attack (□ 1 · forward+□ 6)", "161  Special: loop (layer)"
+  const id = parseInt(nm.slice(1), 10);
+  const e = animIds && animIds.ids[id];
+  let s = e ? e.name : 'Animation';
+  const combo = animIds && animIds.combos && (animIds.combos[info.prefix] || {})[id];
+  if (combo && combo.short) s += ' (' + combo.short + ')';
+  if (e && e.loop === 'layer') s += ' (layer)';
+  return id + '  ' + s;
+}
+(function fillAnims() {
+  const sl = $('anim');
+  const groups = (animIds && animIds.groups) || [{ key: 'other', label: 'Animations' }];
+  const byGroup = new Map(groups.map(g => [g.key, []]));
+  for (const nm of [...baseClips.keys()].sort()) {
+    const e = animIds && animIds.ids[parseInt(nm.slice(1), 10)];
+    const k = e && byGroup.has(e.group) ? e.group : groups[groups.length - 1].key;
+    byGroup.get(k).push(nm);
+  }
+  for (const g of groups) {
+    const list = byGroup.get(g.key);
+    if (!list.length) continue;
+    const og = document.createElement('optgroup');
+    og.label = g.label;
+    for (const nm of list) {
+      const o = document.createElement('option');
+      o.value = nm;
+      o.textContent = clipLabel(nm);
+      og.appendChild(o);
+    }
+    sl.appendChild(og);
+  }
+})();
+function restMesh(on) {   // the model's mesh at rest (its bones stay)
+  if (!cur) return;
+  cur.traverse(o => { if (o.isMesh && o.geometry !== octa) for (const m of [].concat(o.material)) m.visible = on; });
+}
+function dropAnim() {
+  if (anim.scene) {
+    scene.remove(anim.scene);
+    anim.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  }
+  anim.scene = anim.mixer = anim.rig = null;
+}
+async function loadAnim() {   // the model playing anim.clip with the page's map (the server retargets it, about half a second)
+  const clip = anim.clip;
+  const r = await post('anim', { turn: steps.join(','), cfg, clip });
+  if (r.error) { status(r.error, true); return; }
+  const g = await load('anim.glb?v=' + r.v);
+  if (anim.clip !== clip) return;   // another one was picked meanwhile
+  dropAnim();
+  anim.scene = g.scene;
+  anim.scene.position.copy(cur.position);
+  anim.scene.scale.copy(cur.scale);
+  setTranslucent(anim.scene, true);
+  anim.scene.traverse(o => { if (o.isMesh) o.frustumCulled = false; });   // skinned: its box is the rest one
+  scene.add(anim.scene);
+  restMesh(false);
+  // each joint rides the kept joint at or above it (the others are rigid on it in the game)
+  const root = anim.scene.getObjectByName('WotM');
+  anim.scene.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const nodes = joints.map(j => (j.kept ? anim.scene.getObjectByName(j.name) : null));
+  const hold = joints.map((j, i) => { let k = i; while (k !== null && k >= 0 && !nodes[k]) k = joints[k].parent; return k === null || k < 0 ? null : k; });
+  const off = joints.map((j, i) => {
+    if (hold[i] === null) return null;
+    const M = toRoot.clone().multiply(nodes[hold[i]].matrixWorld).invert();
+    return new THREE.Vector3(...j.pos).applyMatrix4(M);
+  });
+  anim.rig = { root, nodes, hold, off };
+  anim.mixer = new THREE.AnimationMixer(anim.scene);
+  const c = g.animations.find(a => a.name === clip) || g.animations[0];
+  if (c) anim.mixer.clipAction(c).play();
+  anim.v = r.v;
+  frameTo(anim.t);
+}
+function followModel() {   // the model's bones where the animation has them now
+  const rg = anim.rig;
+  if (!rg || !markers.model.length) return;
+  anim.scene.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(rg.root.matrixWorld).invert();
+  const pos = joints.map((j, i) => rg.hold[i] === null ? new THREE.Vector3(...j.pos)
+    : rg.off[i].clone().applyMatrix4(toRoot.clone().multiply(rg.nodes[rg.hold[i]].matrixWorld)));
+  const tl = tails(pos, joints.map(j => j.parent), new THREE.Vector3(0, 0, 1));
+  const k = cur.scale.x || 1;
+  markers.model.forEach((b, i) => setBone(b, pos[i], tl[i], R * 0.2 / k));
+}
+function frameTo(t) {   // both at time t (seconds), looping over the monster's clip
+  anim.t = anim.dur ? ((t % anim.dur) + anim.dur) % anim.dur : 0;
+  baseMixer.setTime(anim.t);
+  if (anim.mixer) anim.mixer.setTime(anim.t);
+  followBase();
+  followModel();
+  const f = Math.round(anim.t * FPS);
+  if (document.activeElement !== $('frame')) $('frame').value = f;
+  $('frameNo').textContent = anim.clip ? f + ' / ' + $('frame').max : '';
+}
+async function pickAnim(nm) {
+  baseMixer.stopAllAction();
+  anim.clip = nm || null;
+  anim.t = 0;
+  for (const id of ['play', 'frame']) $(id).disabled = !anim.clip;
+  if (!anim.clip) {   // back to the rest pose: the monster's nodes come back as they were, the model's rest mesh shows
+    baseMixer.uncacheRoot(base.scene);
+    dropAnim();
+    restMesh(true);
+    if (baseRig) followBase();
+    buildModelMarkers();
+    paint();
+    $('frameNo').textContent = '';
+    return;
+  }
+  const c = baseClips.get(nm);
+  anim.dur = c.duration;
+  $('frame').max = Math.max(0, Math.round(c.duration * FPS));
+  baseMixer.clipAction(c).play();
+  frameTo(0);
+  if (busy) { pending = pending || 'map'; return; }   // the preview running now loads it when it is done
+  busy = 1;
+  status('Updating…');
+  try { await loadAnim(); if (!$('status').classList.contains('err')) status(''); } catch (e) { status(String(e), true); }
+  busy = 0;
+  panel();
+  if (pending) { const p = pending; pending = null; preview(p === 'auto'); }
+}
+$('anim').onchange = () => pickAnim($('anim').value);
+$('play').onclick = () => { anim.playing = !anim.playing; $('play').textContent = anim.playing ? 'Pause' : 'Play'; };
+$('frame').addEventListener('input', () => {
+  anim.playing = false;
+  $('play').textContent = 'Play';
+  frameTo(parseInt($('frame').value, 10) / FPS);
+});
+$('speed').onchange = () => { anim.speed = parseFloat($('speed').value); };
+const clock = new THREE.Clock();
+function tick() {
+  const dt = clock.getDelta();
+  if (anim.clip && anim.playing) frameTo(anim.t + dt * anim.speed);
+}
+
+$('automap').onclick = () => { sel.clear(); preview(true); };
+async function enterBones() {
+  $('panel1').style.display = 'none';
+  $('panel2').style.display = '';
+  $('playbar').style.display = baseClips.size ? '' : 'none';
+  setTranslucent(base.scene, true);
+  await preview(cfg ? false : 'start');
+}
+$('back').onclick = () => {   // back to the facing: the file's model again, the map kept
+  $('panel2').style.display = 'none';
+  $('panel1').style.display = '';
+  $('playbar').style.display = 'none';
+  $('anim').value = '';
+  pickAnim('');
+  if (modelGroup) { modelGroup.parent.remove(modelGroup); modelGroup = null; }
+  if (baseGroup) { scene.remove(baseGroup); baseGroup = null; markers.base.clear(); }
+  scene.remove(cur);
+  cur = model.scene;
+  scene.add(cur);
+  setTranslucent(base.scene, false);
+  sel.clear();
+  place();
+};
+$('ok2').onclick = () => send(true);
+
+// picking: a click (not a drag) on a joint selects it, on a bone of the monster selects the joints that follow it
+const ray = new THREE.Raycaster();
+let downAt = null;
+function hit(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), camera);
+  const cands = [...markers.model, ...markers.base.values()].map(b => b.userData.fill);
+  const hits = ray.intersectObjects(cands, false);
+  return hits.length ? hits[0].object.parent : null;   // the bone (its group)
+}
+renderer.domElement.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY]; });
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (ev.buttons || $('panel2').style.display === 'none') return;
+  const o = hit(ev);
+  if (o !== hover) { hover = o; paint(); }
+});
+renderer.domElement.addEventListener('pointerup', ev => {
+  if (!downAt || $('panel2').style.display === 'none') return;
+  const moved = Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]);
+  downAt = null;
+  if (moved > 4) return;
+  const o = hit(ev);
+  if (!o) { if (!ev.shiftKey) { sel.clear(); paint(); } return; }
+  if (o.userData.joint !== undefined) {
+    const i = o.userData.joint;
+    if (ev.shiftKey) { if (sel.has(i)) sel.delete(i); else sel.add(i); }
+    else { sel.clear(); sel.add(i); }
+  } else {
+    if (!ev.shiftKey) sel.clear();
+    joints.forEach((j, i) => { if (fromOf(j.name) === o.userData.bone) sel.add(i); });
+  }
+  paint();
+});
+renderer.domElement.addEventListener('dblclick', ev => {
+  const o = hit(ev);
+  if (o) { controls.target.copy(o.getWorldPosition(new THREE.Vector3())); controls.update(); }
+});
+
+function size() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', size);
+size();
+if (info.start === 'bones') turnBy((info.turn || '').split(',').filter(Boolean));   // "Adjust bones...": the last import's facing
+if (info.bones && (location.hash === '#bones' || info.start === 'bones')) enterBones();   // straight to step 2
+window.wotmPage = {   // for tests driving the page (CDP): pick joints by name, read the state
+  select: names => { sel.clear(); joints.forEach((j, i) => { if (names.includes(j.name)) sel.add(i); }); paint(); },
+  state: () => ({ busy, status: $('status').textContent, cfg, joints: joints.length, sel: [...sel].map(i => joints[i].name),
+                  anim: anim.clip, animV: anim.v, t: anim.t, frames: parseInt($('frame').max, 10), clips: baseClips.size }),
+  anim: nm => { $('anim').value = nm; return pickAnim(nm); },   // picks an animation ('' = rest)
+  frame: f => { anim.playing = false; $('play').textContent = 'Play'; frameTo(f / FPS); },
+  bonePos: name => { const i = joints.findIndex(j => j.name === name); return i < 0 ? null : markers.model[i].position.toArray(); },
+  basePos: name => { const b = markers.base.get(name); return b ? b.position.toArray() : null; },
+  focus: name => { const i = joints.findIndex(j => j.name === name); if (i >= 0) { controls.target.copy(markers.model[i].getWorldPosition(new THREE.Vector3())); camera.position.copy(controls.target).add(new THREE.Vector3(0, H * 0.15, -H * 1.1)); controls.update(); } },
+};
+renderer.setAnimationLoop(() => { tick(); controls.update(); renderer.render(scene, camera); labels(); });
+</script>
+</body>
+</html>

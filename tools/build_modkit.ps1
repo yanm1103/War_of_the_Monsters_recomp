@@ -1,4 +1,4 @@
-# ABOUTME: Monta o WotM_ModKit.exe (tools/modkit_gui.py com Python, Tk, Pillow e numpy dentro, PyInstaller) para o zip do release.
+# ABOUTME: Monta o WotM_ModKit.exe (tools/modkit_gui.py, o kit no navegador, com Python, Tk dos dialogos de arquivo, Pillow e numpy dentro, PyInstaller) para o zip do release.
 # ABOUTME: Venv proprio fora do repo (<runtime>\modkit_build\venv); saida em <runtime>\modkit_build\dist\, com as licencas do que vai dentro.
 #
 # Uso: powershell -ExecutionPolicy Bypass -File tools\build_modkit.ps1 [-Runtime <pasta>]   (o tools\release.ps1 chama sozinho)
@@ -37,8 +37,23 @@ $dist = Join-Path $root 'dist'
 $work = Join-Path $root 'work'
 $ico = Join-Path $repo 'native\wotm.ico'
 Remove-Item -Recurse -Force $dist, $work -ErrorAction SilentlyContinue
-& $py -m PyInstaller --noconfirm --clean --onefile --windowed --name WotM_ModKit --icon $ico --add-data "$ico;." `
-    --paths (Join-Path $repo 'tools') --hidden-import ngp --hidden-import monglb --hidden-import ngpmesh --hidden-import ngpanim --distpath $dist --workpath $work --specpath $work `
+# a pagina 3D do "Import rigged model..." (tools/orientpage.html) e o three.js do editor de fase vao em orient/ (tools/orientpage.py)
+$vendor = Join-Path $repo 'tools\level_editor\web\vendor'
+$orient = @('--add-data', "$(Join-Path $repo 'tools\orientpage.html');orient",
+            '--add-data', "$(Join-Path $repo 'tools\anim_ids.json');orient",
+            '--add-data', "$(Join-Path $vendor 'three.module.min.js');orient/vendor",
+            '--add-data', "$(Join-Path $vendor 'addons\loaders\GLTFLoader.js');orient/vendor/addons/loaders",
+            '--add-data', "$(Join-Path $vendor 'addons\controls\OrbitControls.js');orient/vendor/addons/controls",
+            '--add-data', "$(Join-Path $vendor 'addons\utils\BufferGeometryUtils.js');orient/vendor/addons/utils",
+            '--add-data', "$(Join-Path $vendor 'phosphor\*.svg');orient/vendor/phosphor")   # the move icons of the Moves view (moves.js)
+# o kit no navegador (tools/modkit_web.py): a pagina vai em modkit_web/ (o three.js e o de orient/vendor)
+$web = Get-ChildItem (Join-Path $repo 'tools\modkit_web') -File | ForEach-Object { '--add-data', "$($_.FullName);modkit_web" }
+$web += '--add-data', "$(Join-Path $repo 'tools\anim_ids.json');modkit_web"
+$hidden = 'ngp', 'monglb', 'ngpmesh', 'ngpanim', 'ngprig', 'meshcheck', 'bonelabels', 'automap', 'retarget', 'orientpage',
+          'modkit_web', 'modkit_web_art', 'modkit_web_files', 'modkit_web_skins', 'modkit_web_monsters', 'modkit_web_play', 'modkit_web_model', 'pose', 'gltf', 'tex', 'chr_view', 'chr_dump' |
+    ForEach-Object { '--hidden-import', $_ }
+& $py -m PyInstaller --noconfirm --clean --onefile --windowed --name WotM_ModKit --icon $ico --add-data "$ico;." @orient @web `
+    --paths (Join-Path $repo 'tools') @hidden --distpath $dist --workpath $work --specpath $work `
     (Join-Path $repo 'tools\modkit_gui.py')
 if ($LASTEXITCODE) { Fail 'PyInstaller falhou' }
 $exe = Join-Path $dist 'WotM_ModKit.exe'
@@ -68,5 +83,7 @@ $np = Get-ChildItem $site -Directory -Filter 'numpy-*.dist-info' | Select-Object
 $npLic = if ($np) { Get-ChildItem $np.FullName -Recurse -File | Where-Object { $_.Name -match '^LICENSE' } | Select-Object -First 1 }
 if (-not $npLic) { Fail 'licenca do numpy nao achada no dist-info' }
 Copy-Item $npLic.FullName (Join-Path $lic 'numpy-LICENSE.txt')
+Copy-Item (Join-Path $vendor 'LICENSE') (Join-Path $lic 'three.js-LICENSE.txt')
+Copy-Item (Join-Path $vendor 'phosphor\LICENSE') (Join-Path $lic 'Phosphor-Icons-LICENSE.txt')
 
 Write-Host ("WotM_ModKit.exe: {0:N1} MB  ({1})" -f ((Get-Item $exe).Length / 1MB), $exe)

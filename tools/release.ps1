@@ -104,11 +104,15 @@ $steMods = @(Get-ChildItem (Join-Path $PSScriptRoot 'ste\recipes') -Directory | 
 # mods: os arquivos que o git rastreia em mods\ e os quatro do Mecha gerados do disco (tools/mechamon.py; no .gitignore)
 $mecha = 'mods/Mecha/monsters/mecha/files'
 $mechaFiles = 'MECHA.NGP', 'MECHA.PTR', 'MECHA.TEX', 'MECHA.RTX' | ForEach-Object { "$mecha/$_" }
-# fora do zip: fontes, o mod de teste ste_teste e os mods montados pelo jogador a partir de receitas
+# fora do zip: as pastas mods/_<nome>_src (rigs, scripts de conversao, WAVs de origem): ficam so na maquina de quem fez o mod (fora do repo); e os mods de teste
+# (mod.json com "test": true, MODS.md), que nao sao para o jogador. Os que tem receita em tools/ste/recipes tambem: o jogador os monta
+$testMods = @(Get-ChildItem (Join-Path $repo 'mods') -Directory | Where-Object {
+    $js = Join-Path $_.FullName 'mod.json'
+    (Test-Path $js) -and ((Get-Content $js -Raw) -match '"test"\s*:\s*true')
+} | ForEach-Object { "mods/$($_.Name)/*" })
 $modFiles = @(& $git -C $repo ls-files mods | Where-Object {
     $f = $_
-    $f -notlike 'mods/_*' -and $f -notlike 'mods/ste_teste/*' -and
-        -not ($steMods | Where-Object { $f -like $_ })
+    $f -notlike 'mods/_*' -and -not (($testMods + $steMods) | Where-Object { $f -like $_ })
 }) + $mechaFiles
 foreach ($m in $modFiles) {
     $src = Join-Path $repo $m

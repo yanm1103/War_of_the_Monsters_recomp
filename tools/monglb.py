@@ -47,35 +47,46 @@ ROOT_Q = [-math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)]   # -90 graus em X: (x, y, 
 
 def quat(R):
     """Quaternion (x, y, z, w) de uma rotacao 3x3 (vetores-coluna)."""
-    tr = R[0, 0] + R[1, 1] + R[2, 2]
+    tr = R[0][0] + R[1][1] + R[2][2]
     if tr > 0:
         s = math.sqrt(tr + 1.0) * 2
-        q = ((R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s, 0.25 * s)
-    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
-        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2
-        q = (0.25 * s, (R[0, 1] + R[1, 0]) / s, (R[0, 2] + R[2, 0]) / s, (R[2, 1] - R[1, 2]) / s)
-    elif R[1, 1] > R[2, 2]:
-        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2
-        q = ((R[0, 1] + R[1, 0]) / s, 0.25 * s, (R[1, 2] + R[2, 1]) / s, (R[0, 2] - R[2, 0]) / s)
+        q = ((R[2][1] - R[1][2]) / s, (R[0][2] - R[2][0]) / s, (R[1][0] - R[0][1]) / s, 0.25 * s)
+    elif R[0][0] > R[1][1] and R[0][0] > R[2][2]:
+        s = math.sqrt(1.0 + R[0][0] - R[1][1] - R[2][2]) * 2
+        q = (0.25 * s, (R[0][1] + R[1][0]) / s, (R[0][2] + R[2][0]) / s, (R[2][1] - R[1][2]) / s)
+    elif R[1][1] > R[2][2]:
+        s = math.sqrt(1.0 + R[1][1] - R[0][0] - R[2][2]) * 2
+        q = ((R[0][1] + R[1][0]) / s, 0.25 * s, (R[1][2] + R[2][1]) / s, (R[0][2] - R[2][0]) / s)
     else:
-        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2
-        q = ((R[0, 2] + R[2, 0]) / s, (R[1, 2] + R[2, 1]) / s, 0.25 * s, (R[1, 0] - R[0, 1]) / s)
+        s = math.sqrt(1.0 + R[2][2] - R[0][0] - R[1][1]) * 2
+        q = ((R[0][2] + R[2][0]) / s, (R[1][2] + R[2][1]) / s, 0.25 * s, (R[1][0] - R[0][1]) / s)
     n = math.sqrt(sum(c * c for c in q))
     return [c / n for c in q]
 
 
 def trs(M):
-    """Matriz do jogo (vetores-linha, p' = p.M) -> (translacao, quaternion, escala, erro da decomposicao)."""
-    A = M[:3, :3].T            # parte linear em vetores-coluna
-    t = [float(x) for x in M[3, :3]]
-    s = np.linalg.norm(A, axis=0)
-    if np.any(s < 1e-9):
+    """Matriz do jogo (vetores-linha, p' = p.M) -> (translacao, quaternion, escala, erro da decomposicao). Em Python puro: o
+    export chama isto mais de um milhao de vezes, e o numpy numa 3x3 custa mais em chamadas do que em conta."""
+    m = M.tolist() if hasattr(M, "tolist") else M
+    t = [float(m[3][0]), float(m[3][1]), float(m[3][2])]
+    # coluna j da parte linear em vetores-coluna = linha j de M; R[i][j] = m[j][i] / s[j]
+    rows = [m[0][:3], m[1][:3], m[2][:3]]
+    s = [math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) for r in rows]
+    if s[0] < 1e-9 or s[1] < 1e-9 or s[2] < 1e-9:
         return t, [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0], 0.0
-    R = A / s
-    if np.linalg.det(R) < 0:
-        s[0], R[:, 0] = -s[0], -R[:, 0]
-    err = float(np.abs(R.T @ R - np.eye(3)).max())   # cisalhamento (escala nao uniforme com rotacao) nao cabe em TRS
-    return t, quat(R), [float(x) for x in s], err
+    c = [[r[0] / k, r[1] / k, r[2] / k] for r, k in zip(rows, s)]   # colunas de R
+    det = (c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[1][0] * (c[0][1] * c[2][2] - c[0][2] * c[2][1])
+           + c[2][0] * (c[0][1] * c[1][2] - c[0][2] * c[1][1]))
+    if det < 0:
+        s[0] = -s[0]
+        c[0] = [-x for x in c[0]]
+    err = 0.0   # cisalhamento (escala nao uniforme com rotacao) nao cabe em TRS: o quanto R nao e ortonormal
+    for a in range(3):
+        for b in range(a, 3):
+            d = c[a][0] * c[b][0] + c[a][1] * c[b][1] + c[a][2] * c[b][2] - (1.0 if a == b else 0.0)
+            err = max(err, abs(d))
+    R = [[c[0][0], c[1][0], c[2][0]], [c[0][1], c[1][1], c[2][1]], [c[0][2], c[1][2], c[2][2]]]
+    return t, quat(R), s, err
 
 
 class Track:
@@ -105,6 +116,14 @@ class Track:
                     self.t[f], self.q[f], self.s[f] = self.t[src], self.q[src], self.s[src]
                 if hidden:
                     self.s[f] = [0.0, 0.0, 0.0]
+
+
+def _track(tracks, key, n):
+    """tracks[key], made on the first use (tracks.setdefault(key, Track(n)) would build a Track on every call)."""
+    t = tracks.get(key)
+    if t is None:
+        t = tracks[key] = Track(n)
+    return t
 
 
 def const(vals, eps=1e-6):
@@ -217,13 +236,16 @@ class Exporter:
         frames = [self.mdl.pose(aid, f * 60.0 / fps, k=k) for f in range(n)]
         return aid, frames, [f / fps for f in range(n)]
 
-    def export(self, out, keys, fps=60.0, split=False, anim_dir=None, uv_layer=None):
+    def export(self, out, keys, fps=60.0, split=False, anim_dir=None, uv_layer=None, locators=False):
         """keys: indices k das animacoes (a primeira da o valor inicial dos nos). split=True: o .glb principal leva so a
         primeira animacao e a lista de todas; cada animacao vai num .glb proprio em <out sem .glb>/aNNN.glb, com os mesmos
         nomes de no (o viewer carrega quando o visitante escolhe). anim_dir: outra pasta (ao lado de out) para essas animacoes;
-        os trajes de um monstro dao animacoes iguais byte a byte, entao podem dividir uma pasta (--anim-dir LIZARD)."""
+        os trajes de um monstro dao animacoes iguais byte a byte, entao podem dividir uma pasta (--anim-dir LIZARD).
+        locators=True: um no vazio "loc_<id em hex>" por localizador (ATTACHPT: 0x802 mao esquerda...), filho do osso que o carrega,
+        para a aba Moves do kit desenhar a esfera do golpe onde o jogo a testa."""
         g, img = self.g, self.img
         fx_kind = {}
+        xfp = {}   # transformacao -> (pai, osso (instancia, saida) ou None), dos quadros (so com locators)
 
         def frame_from(normal):
             """mathfMatrixFromNormal: linhas X, n, Z (vetores-linha) com n na linha 1."""
@@ -285,6 +307,9 @@ class Exporter:
                 gf = nframes
                 nframes += 1
                 seen = {}
+                if locators:
+                    for xn, x in items.xforms.items():
+                        xfp.setdefault(xn, (x.parent, (x.ctx.ci, x.out) if x.out is not None and x.ctx else None))
                 for it in items:
                     node, m, ctx = it
                     self.gs_of.setdefault(node, it.gs)
@@ -341,6 +366,41 @@ class Exporter:
                     bone_node[b] = add_node({"name": bone_name(b)}, 0)
                 rest = []
             pending = rest
+
+        if locators:
+            import ngpanim
+            gm = ngpanim.Game(self.path)
+
+            def bone_of(n):   # o osso da transformacao n ou o do pai mais proximo que tem um
+                while n is not None:
+                    par, b = xfp.get(n, (None, None))
+                    if b is not None and b in bone_node:
+                        return b
+                    n = par
+                return None
+            loc_seen = set()
+
+            def locs_under(n, depth=0):
+                if depth > 40 or not img.ok(n):
+                    return
+                for arr, cnt in gm._kids(n, img.u32(n) & 63):
+                    for k in range(min(cnt, 4096)):
+                        c = img.u32(arr + 4 * k)
+                        if not img.ok(c) or c in gm.nodes:
+                            continue
+                        if img.u32(c) & 63 == 40:
+                            lid = img.u32(c) >> 18
+                            if lid and lid not in loc_seen:
+                                loc_seen.add(lid)
+                                yield lid
+                        else:
+                            yield from locs_under(c, depth + 1)
+            for n in sorted(xfp):
+                b = bone_of(n)
+                if b is None:
+                    continue
+                for lid in locs_under(n):
+                    add_node({"name": "loc_%x" % lid}, bone_node[b])
 
         # Malha skinned com matriz de objeto M (o jogo faz pele(v) * M, ex.: Agamo) ou que some em parte dos quadros
         # (ex.: Zorgulon traje 3): o glTF ignora a matriz do no de uma malha com pele, entao M vira um no "off_<obj>"
@@ -456,31 +516,31 @@ class Exporter:
                         on = off_of.get((node, ctx.ci))
                         if on is not None and on not in present_off:
                             present_off.add(on)
-                            err = tracks.setdefault(on, Track(n)).put(f, m)
+                            err = _track(tracks, on, n).put(f, m)
                             self.stats["erro_trs"] = max(self.stats["erro_trs"], err)
                     if node in rigid_objs:
                         occ = seen.get(node, 0)
                         seen[node] = occ + 1
                         key = (node, occ)
                         if key in rigid_node:
-                            err = tracks.setdefault(rigid_node[key], Track(n)).put(f, m)
+                            err = _track(tracks, rigid_node[key], n).put(f, m)
                             self.stats["erro_trs"] = max(self.stats["erro_trs"], err)
                             present.add(key)
                 for key, M in fx_items(items):
                     if key in fx_node:
-                        tracks.setdefault(fx_node[key], Track(n)).put(f, M)
+                        _track(tracks, fx_node[key], n).put(f, M)
                         present.add(key)
                 for key, ni in fx_node.items():
                     if key not in present:
-                        tracks.setdefault(ni, Track(n))
+                        _track(tracks, ni, n)
                         hidden.add(ni)
                 for key, ni in rigid_node.items():
                     if key not in present:
-                        tracks.setdefault(ni, Track(n))
+                        _track(tracks, ni, n)
                         hidden.add(ni)
                 for on in dup_bones:
                     if on not in present_off:
-                        tracks.setdefault(on, Track(n))
+                        _track(tracks, on, n)
                         hidden.add(on)
                 for b, ni in bone_node.items():
                     ctx = ctxs.get(b[0])
@@ -490,11 +550,11 @@ class Exporter:
                     L = S
                     if par is not None and par in ctx.bones and (b[0], par) in bone_node:
                         L = S @ np.linalg.inv(ctx.bones[par][1])
-                    err = tracks.setdefault(ni, Track(n)).put(f, L)
+                    err = _track(tracks, ni, n).put(f, L)
                     self.stats["erro_trs"] = max(self.stats["erro_trs"], err)
                     for dup in dup_bones.values():
                         if b in dup:
-                            tracks.setdefault(dup[b], Track(n)).put(f, L)
+                            _track(tracks, dup[b], n).put(f, L)
             for ni, tr in tracks.items():
                 tr.fill(hidden=ni in hidden)
             for ni, vals in uvs.items():
@@ -819,10 +879,10 @@ class Exporter:
             tracks = {}
             for f, items in enumerate(frames):
                 for nd, x in items.xforms.items():
-                    tracks.setdefault(gi[nd], Track(n)).put(f, x.L)
+                    _track(tracks, gi[nd], n).put(f, x.L)
                     for (ci, _xf), d in dups.items():
                         if nd in d:
-                            tracks.setdefault(d[nd], Track(n)).put(f, x.L)
+                            _track(tracks, d[nd], n).put(f, x.L)
             for nd in order:
                 if gi[nd] not in tracks:
                     tracks[gi[nd]] = Track(n)
@@ -832,6 +892,8 @@ class Exporter:
             anims.append(self._edit_anim(nm, aid, k, tracks, times))
         g.j["animations"] = anims
         g.j["scenes"][0]["extras"] = {"wotmEdit": 1, "ngp": os.path.basename(self.path), "fps": 60}
+        import bonelabels   # L_Hand_bone1, Spine1_bone11...: the imports find the bone by the bone<N> at the end
+        bonelabels.apply(g.j["nodes"])
         g.write(out)
         st = self.stats
         log("gravado %s: %d objetos, %d triangulos, %d transformacoes (%d ossos), %d animacoes; erro TRS max %.2g; "

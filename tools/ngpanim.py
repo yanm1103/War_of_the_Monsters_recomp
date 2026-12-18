@@ -35,6 +35,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import animcurve  # noqa: E402
+import bonelabels  # noqa: E402
 import ngp  # noqa: E402
 import ngpmesh  # noqa: E402
 
@@ -54,7 +55,17 @@ def eye():
 
 
 def mul(a, b):
-    return [[a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + a[r][3] * b[3][c] for c in range(4)] for r in range(4)]
+    # unrolled: the retarget and the rig import call it millions of times
+    b0, b1, b2, b3 = b
+    b00, b01, b02, b03 = b0
+    b10, b11, b12, b13 = b1
+    b20, b21, b22, b23 = b2
+    b30, b31, b32, b33 = b3
+    out = []
+    for x0, x1, x2, x3 in a:
+        out.append([x0 * b00 + x1 * b10 + x2 * b20 + x3 * b30, x0 * b01 + x1 * b11 + x2 * b21 + x3 * b31,
+                    x0 * b02 + x1 * b12 + x2 * b22 + x3 * b32, x0 * b03 + x1 * b13 + x2 * b23 + x3 * b33])
+    return out
 
 
 def tr(m):
@@ -62,6 +73,18 @@ def tr(m):
 
 
 def inv(m):
+    r3 = m[3]
+    if r3[0] == 0 and r3[1] == 0 and r3[2] == 0 and r3[3] == 1:   # affine (every transform here): the 3x3 by cofactors
+        (a, b, c, tx), (d, e, f, ty), (g, h, i, tz) = m[0], m[1], m[2]
+        A, B, C = e * i - f * h, f * g - d * i, d * h - e * g
+        det = a * A + b * B + c * C
+        if abs(det) > 1e-30:
+            k = 1.0 / det
+            r00, r01, r02 = A * k, (c * h - b * i) * k, (b * f - c * e) * k
+            r10, r11, r12 = B * k, (a * i - c * g) * k, (c * d - a * f) * k
+            r20, r21, r22 = C * k, (b * g - a * h) * k, (a * e - b * d) * k
+            return [[r00, r01, r02, -(r00 * tx + r01 * ty + r02 * tz)], [r10, r11, r12, -(r10 * tx + r11 * ty + r12 * tz)],
+                    [r20, r21, r22, -(r20 * tx + r21 * ty + r22 * tz)], [0.0, 0.0, 0.0, 1.0]]
     a = [list(row) + [1.0 if r == c else 0.0 for c in range(4)] for r, row in enumerate(m)]
     for c in range(4):
         p = max(range(c, 4), key=lambda r: abs(a[r][c]))
@@ -637,6 +660,12 @@ class Edited:
         self.names = {}
         for i, nd in enumerate(self.nodes):
             self.names.setdefault(nd.get("name"), i)
+        for i, nd in enumerate(self.nodes):   # the kit's export names its bones L_Hand_bone1: bone1 and L_Hand find it too
+            nm = nd.get("name") or ""
+            c = bonelabels.canonical(nm)
+            self.names.setdefault(c, i)
+            if c != nm and nm.endswith("_" + c):
+                self.names.setdefault(nm[:-len(c) - 1], i)
 
     def local(self, i, clip, t):
         d = self.trs[i]
@@ -840,7 +869,11 @@ LOOPING_IDS = {1, 2, 3, 6, 7, 8, 9, 33, 34, 58, 59, 60, 61, 62, 63, 74, 77, 89, 
                114, 142, 143, 145, 161, 172, 173, 174, 176, 181, 209, 250, 263, 265, 266}
 # ids the game only blends on top of the main animation by a percentage (AnimBlend; `layer` in docs/ANIM_IDS.md): a new one
 # is written as a layer (rotations only, as deltas)
-LAYER_IDS = {5, 33, 35, 36, 37, 38, 50, 111, 154, 155, 156, 166, 167, 181, 182, 251, 252, 253, 254, 255, 256}
+# ids the game adds on top of the main animation (BLEND_ADDITIVE: it sums weight * curve) on every monster: the recoil of
+# the ranged shot (Monster::launchDefaultProjectile), the flinches (Monster::takeAdditiveRecoil) and the glide; a full pose
+# there doubles every bone's translation
+ADDITIVE_IDS = {111, 140, 150, 151, 152, 153}
+LAYER_IDS = {5, 33, 35, 36, 37, 38, 50, 111, 154, 155, 156, 166, 167, 181, 182, 251, 252, 253, 254, 255, 256} | ADDITIVE_IDS
 MAX_ID = 299   # Monster::m_anims has 300 handles (MonsterInit: animationGetHandle for ids 0..0x12B)
 
 

@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""A game monster's animations on another model's skeleton: a rigged model (Collada .dae) and a bone map become the rig .glb
-that `modkit.py monster rig` (tools/ngprig.py) takes.
+"""A game monster's animations on another model's skeleton: a rigged model (Collada .dae, or glTF .glb / .gltf) and a bone map
+become the rig .glb that `modkit.py monster rig` (tools/ngprig.py) takes.
 
-  python tools/retarget.py <source.glb> <model.dae> <map.json> <out.glb> [--size F | --height H] [--front +y|-y]
-                           [--clips 90,1,...] [--own clips.json]
+  python tools/retarget.py <source.glb> <model.dae|.glb|.gltf> <map.json> <out.glb> [--size F | --height H]
+                           [--front +y|-y] [--up y|z] [--clips 90,1,...] [--own clips.json] [--base base.NGP]
 
 - source.glb: the base costume as the kit exports it (`modkit.py monster mesh export`, e.g. LIZARD0.glb, "WotM" root): its
   skeleton and its actions `a<id>` are the motion.
-- model.dae: the new body, a skinned mesh on an armature (Z up; `--front` is the way it faces, +y by default). Its scene
-  pose is the bind pose. The texture of each material is the effect's diffuse image, read from next to the file.
+- model: the new body, a skinned mesh on an armature; its scene pose is the bind pose. Up axis: the .dae's `<up_axis>` (a
+  .dae without one: Y when its head joint sits above the top joint along Y, else Z), glTF is Y up; `--up` says it. A Y-up
+  scene is turned to Z up and then faces -Y (glTF's +Z front); `--front` is the way it faces once Z is up (default -y for a
+  Y-up scene, +y for a Z-up one). Textures: the .dae effect's diffuse image next to the file, or the glTF base color image
+  (inside or next to it); a missing one, or one that is not PNG or JPEG, leaves those triangles untextured, with a warning.
 - map.json: which model joint follows which source bone (`tools/rigmaps/biped_togera.json` is the 3ds Max Biped, Bip01_*,
-  on Togera). Keys:
+  on Togera); `auto` makes one from the two skeletons (`tools/automap.py`) and writes it next to out.glb as
+  `<out>_map.json`, to edit and pass back. A source bone is named as the export names it (`L_Hand_bone1`), by its label
+  (`L_Hand`) or by `bone1`. Keys:
   - "bones": {joint: {"from": bone | [bone_a, bone_b, f], "move": true, "align": [child_joint, child_bone]}}. The joint turns
     in the world as its source bone turns from its rest (with [a, b, f], a blend of the two turns at f); "move" also carries
     the bone's change of position (scaled by the ratio of the two rest heights); "align" first turns the joint so that the
@@ -18,9 +23,16 @@ that `modkit.py monster rig` (tools/ngprig.py) takes.
     goes in, e.g. arms from a T-pose to the source's); "level": true lays the joint's underside flat on the ground at rest
     (a foot the model's bind pose leaves tilted; the plane through the lowest point of each cell of a grid over the vertices
     it carries, toes included); "turn": [x, y, z] turns it at rest by those degrees about the game axes (+x lifts what
-    faces forward: closes a jaw the bind pose leaves open).
+    faces forward: closes a jaw the bind pose leaves open). A joint with "turn" and no "from" is only turned at rest and
+    stays on the joint above it (fingers closed into a fist, a mouth left open): no channels of its own.
   - "chains": [{"joints": [...], "from": [...]}]: two chains of different lengths (tails), matched by their position along
     the chain.
+  - "clipBones": [{"clips": [100, 101, ...], "bones": {joint: {"from": bone | [bone_a, bone_b, f], "aim": [child_joint,
+    child_bone]}}}]: in those animation ids the joint turns as these source bones turn instead of its "bones" entry (rest,
+    "move" and "align" stay), and "aim" then turns it, at every frame, so that the direction to child_joint is the source's
+    direction from its bone to child_bone. For poses that read wrong on a body shaped otherwise: an upright torso and a
+    short neck that take a forward-leaning lizard's turn up in the climb lean back and tip the head over; aiming the spine
+    and neck along the source's keeps them on the wall, and [head, neck, 0.5] halves the head's turn.
   - "locators": {alias or loc_<hex>: {"joint": joint, "at": [x, y, z] | [joint, ...]}}: a point in the model's units (before
     the size) or the mean of some joints. Every locator of the source that the map does not name goes on the joint its
     source bone maps to (or the nearest mapped ancestor), with the source offset scaled.
@@ -52,6 +64,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ngpanim  # noqa: E402
+import ngpmesh  # noqa: E402
 from ngpanim import ROOT_Q, eye, inv, mul, quat_col  # noqa: E402
 
 FPS = 60.0
@@ -157,6 +170,7 @@ def rot_between(a, b):
 # ---------------------------------------------------------------- the model (Collada)
 
 NS = "{http://www.collada.org/2005/11/COLLADASchema}"
+NS15 = "{http://www.collada.org/2008/03/COLLADASchema}"
 
 
 def _floats(el):
@@ -191,9 +205,12 @@ def _node_local(n):
 class Model:
     """Joints (name, parent, scene world) and skinned triangles of a Collada file."""
 
-    def __init__(self, path):
+    def __init__(self, path, up=None):
         self.path = path
         root = ET.parse(path).getroot()
+        for el in root.iter():   # Collada 1.5 (Cinema 4D, Maya): the same elements under another namespace
+            if isinstance(el.tag, str) and el.tag.startswith(NS15):
+                el.tag = NS + el.tag[len(NS15):]
         self.joints = []          # [{"name", "parent", "world"}]
         jidx = {}                 # sid / id / name -> joint index
         inst = []                 # (node world, instance_controller element)
@@ -228,7 +245,9 @@ class Model:
         images = {}
         for im in root.iter(NS + "image"):
             f = im.find(NS + "init_from")
-            if f is not None and f.text:
+            if f is not None and f.find(NS + "ref") is not None:   # 1.5: <init_from><ref>file</ref></init_from>
+                f = f.find(NS + "ref")
+            if f is not None and f.text and f.text.strip():
                 images[im.get("id")] = os.path.join(os.path.dirname(path), f.text.strip().replace("file://", ""))
 
         def material_image(mat_id):
@@ -248,6 +267,10 @@ class Model:
                     break
                 s = p.find(".//" + NS + "source")
                 f = p.find(".//" + NS + "init_from")
+                ii = p.find(".//" + NS + "instance_image")   # 1.5: <sampler2D><instance_image url="#image"/>
+                if ii is not None:
+                    ref = ii.get("url", "#")[1:]
+                    break
                 ref = (s.text if s is not None else f.text if f is not None else ref).strip()
             return images.get(ref)
 
@@ -298,6 +321,7 @@ class Model:
                 return [a[i:i + n] for i in range(0, len(a) - n + 1, st)]
             P = vec(vsrc["POSITION"], 3)
             NV = vec(vsrc["NORMAL"], 3) if "NORMAL" in vsrc else None
+            TV = vec(vsrc["TEXCOORD"], 2) if "TEXCOORD" in vsrc else None   # UV por vertice (<vertices>), sem indice proprio
             bmat = {im.get("symbol"): im.get("target", "#")[1:] for im in ic.iter(NS + "instance_material")}
             for prims in list(mesh.findall(NS + "triangles")) + list(mesh.findall(NS + "polylist")):
                 inputs = {}
@@ -334,7 +358,7 @@ class Model:
                     for q, w in acc.items():
                         pp = [a + w / tot * b for a, b in zip(pp, apply(SM[q], P[vi]))]
                         nn = [a + w / tot * b for a, b in zip(nn, apply(SM[q], n0, 0.0))]
-                    uv = T[p[e * st + inputs["TEXCOORD"][0]]] if T is not None else [0.0, 0.0]
+                    uv = T[p[e * st + inputs["TEXCOORD"][0]]] if T is not None else TV[vi] if TV is not None else [0.0, 0.0]
                     wj = {}
                     for q, w in acc.items():
                         wj[jmap[q]] = wj.get(jmap[q], 0.0) + w / tot
@@ -362,6 +386,8 @@ class Model:
                 a = _floats(msrc[sid].find(NS + "float_array"))
                 return [a[i:i + n] for i in range(0, len(a) - n + 1, n)]
             P = vec(vsrc["POSITION"], 3)
+            NV = vec(vsrc["NORMAL"], 3) if "NORMAL" in vsrc else None
+            TV = vec(vsrc["TEXCOORD"], 2) if "TEXCOORD" in vsrc else None
             bmat = {im.get("symbol"): im.get("target", "#")[1:] for im in ig.iter(NS + "instance_material")}
             tris = []
             for prims in mesh.findall(NS + "triangles"):
@@ -375,19 +401,211 @@ class Model:
                 img = material_image(bmat.get(prims.get("material"), prims.get("material")))
                 cs = []
                 for e in range(len(p) // st):
-                    pp = apply(W_node, P[p[e * st + inputs["VERTEX"][0]]])
-                    nn = _unit(apply(W_node, N[p[e * st + inputs["NORMAL"][0]]], 0.0)) if N is not None else [0.0, 0.0, 1.0]
-                    uv = T[p[e * st + inputs["TEXCOORD"][0]]] if T is not None else [0.0, 0.0]
+                    vi = p[e * st + inputs["VERTEX"][0]]
+                    pp = apply(W_node, P[vi])
+                    n0 = N[p[e * st + inputs["NORMAL"][0]]] if N is not None else NV[vi] if NV is not None else None
+                    nn = _unit(apply(W_node, n0, 0.0)) if n0 is not None else [0.0, 0.0, 1.0]
+                    uv = T[p[e * st + inputs["TEXCOORD"][0]]] if T is not None else TV[vi] if TV is not None else [0.0, 0.0]
                     cs.append((pp, nn, [uv[0], 1.0 - uv[1]]))
                 tris += [(img, cs[k:k + 3]) for k in range(0, len(cs) - 2, 3)]
             if tris:
                 self.props.append({"name": name, "joint": ji, "tris": tris})
+        ua = root.find(NS + "asset/" + NS + "up_axis")
+        ua = (ua.text or "").strip().upper() if ua is not None else ""
+        if up is None:
+            if ua == "X_UP":
+                raise RetargetError("%s: X_UP scenes are not read (export it with Z or Y up)" % path)
+            up = {"Y_UP": "y", "Z_UP": "z"}.get(ua) or guess_up(self)
+            self.up_from = "the file's <up_axis>" if ua else "the head above the root (no <up_axis>)"
+        else:
+            self.up_from = "--up"
+        self.up_axis = up
+        self.up = YUP if up == "y" else eye()
+        if up == "y":
+            turn_model(self, YUP)
+
+
+YUP = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]]   # Y up -> Z up (+Z -> -Y)
+
+
+def guess_up(mdl):
+    """"y" or "z": the axis along which a joint named like a head sits furthest from the top joint; "z" when no head."""
+    head = next((j for j in mdl.joints if "head" in (j["name"] or "").lower()), None)
+    top = next((j for j in mdl.joints if j["parent"] is None), None)
+    if head is None or top is None:
+        return "z"
+    d = [a - b for a, b in zip(pos(head["world"]), pos(top["world"]))]
+    return "y" if abs(d[1]) > abs(d[2]) else "z"
+
+
+def turn_model(mdl, U):
+    """The whole model (joints, skinned triangles, props) turned by U, in its scene."""
+    for jt in mdl.joints:
+        jt["world"] = mul(U, jt["world"])
+    mdl.tris = [(img, [(apply(U, p), _unit(apply(U, n, 0.0)), uv, wj) for p, n, uv, wj in cs]) for img, cs in mdl.tris]
+    for pr in mdl.props:
+        pr["tris"] = [(img, [(apply(U, p), _unit(apply(U, n, 0.0)), uv) for p, n, uv in cs]) for img, cs in pr["tris"]]
+
+
+class GlbModel:
+    """The same as Model from a glTF (.glb or .gltf): the joints of its skins, the skinned triangles at rest, rigid meshes
+    under a joint as props. glTF is Y up and faces +Z, so the model faces -Y once turned to Z up."""
+
+    def __init__(self, path, up=None):
+        self.path = path
+        ed = ngpanim.Edited(path)
+        glb = ed.glb
+        nodes = glb.nodes
+        skins = glb.j.get("skins", [])
+        if not skins:
+            raise RetargetError("%s: no skin (a mesh on an armature)" % path)
+        jset = []
+        for s in skins:
+            for k in s.get("joints", []):
+                if k not in jset:
+                    jset.append(k)
+        parent = ed.parent
+
+        def joint_above(i):
+            p = parent.get(i)
+            while p is not None and p not in jset:
+                p = parent.get(p)
+            return p
+
+        def depth(i):
+            d = 0
+            while i in parent:
+                i, d = parent[i], d + 1
+            return d
+        order = sorted(jset, key=lambda k: (depth(k), k))
+        U = eye() if up == "z" else YUP
+        self.up_axis = up or "y"
+        self.up = U
+        self.up_from = "--up" if up else "glTF (Y up)"
+        cache = {}
+        world = {i: mul(U, ed.world(i, None, 0.0, cache)) for i in range(len(nodes))}
+        self.joints = []
+        jix = {}
+        seen = set()
+        for k in order:
+            nm = nodes[k].get("name") or "joint%d" % k
+            if nm in seen:
+                nm = "%s_%d" % (nm, k)
+            seen.add(nm)
+            jix[k] = len(self.joints)
+            self.joints.append({"name": nm, "parent": None, "world": world[k]})
+        for k in order:
+            p = joint_above(k)
+            self.joints[jix[k]]["parent"] = jix.get(p)
+        self.names = {j["name"]: i for i, j in enumerate(self.joints)}
+        self.images = {}
+        mats = glb.j.get("materials", [])
+
+        def image_key(prim):
+            mi = prim.get("material")
+            if mi is None or mi >= len(mats):
+                return None
+            t = mats[mi].get("pbrMetallicRoughness", {}).get("baseColorTexture")
+            if t is None:
+                return None
+            src = glb.j.get("textures", [])[t["index"]].get("source")
+            if src is None:
+                return None
+            key = "glb:%d" % src
+            if key not in self.images:
+                im = glb.j["images"][src]
+                data = None
+                if "bufferView" in im:
+                    v = glb.j["bufferViews"][im["bufferView"]]
+                    data = glb.bin[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
+                elif im.get("uri", "").startswith("data:"):
+                    import base64
+                    data = base64.b64decode(im["uri"].split(",", 1)[1])
+                elif im.get("uri"):
+                    f = os.path.join(os.path.dirname(path), im["uri"].replace("%20", " "))
+                    data = open(f, "rb").read() if os.path.isfile(f) else None
+                self.images[key] = (im.get("name") or os.path.splitext(os.path.basename(im.get("uri", "")))[0]
+                                    or "image%d" % src, data)
+            return key
+
+        self.tris = []
+        self.props = []
+        for ni, nd in enumerate(nodes):
+            if "mesh" not in nd:
+                continue
+            skin = skins[nd["skin"]] if "skin" in nd else None
+            if skin is None:
+                h = joint_above(ni) if ni not in jset else ni
+                if h is None:
+                    continue
+                Wn = world[ni]
+            else:
+                sj = skin["joints"]
+                ibm = glb.accessor(skin["inverseBindMatrices"]) if "inverseBindMatrices" in skin else [None] * len(sj)
+                SM = [mul(world[k], ngpmesh._col(ibm[q]) if ibm[q] else eye()) for q, k in enumerate(sj)]
+            ptris = []
+            for prim in glb.j["meshes"][nd["mesh"]]["primitives"]:
+                if prim.get("mode", 4) != 4:
+                    raise RetargetError("%s: mesh %s is not triangles" % (path, nd.get("name")))
+                at = prim["attributes"]
+                P = glb.accessor(at["POSITION"])
+                N = glb.accessor(at["NORMAL"]) if "NORMAL" in at else None
+                T = glb.accessor(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None
+                idx = [i[0] for i in glb.accessor(prim["indices"])] if "indices" in prim else list(range(len(P)))
+                img = image_key(prim)
+                sets = [(glb.accessor(at["JOINTS_%d" % s]), glb.accessor(at["WEIGHTS_%d" % s]))
+                        for s in range(4) if skin is not None and "JOINTS_%d" % s in at and "WEIGHTS_%d" % s in at]
+                if skin is not None and not sets:
+                    raise RetargetError("%s: mesh %s has a skin but no weights" % (path, nd.get("name")))
+                cache_c = {}
+
+                def corner(v):
+                    if v in cache_c:
+                        return cache_c[v]
+                    n0 = list(N[v]) if N else [0.0, 0.0, 1.0]
+                    uv = list(T[v]) if T else [0.0, 0.0]
+                    if skin is None:
+                        c = (apply(Wn, P[v]), _unit(apply(Wn, n0, 0.0)), uv)
+                    else:
+                        acc = {}
+                        for js, ws in sets:
+                            for q, w in zip(js[v], ws[v]):
+                                if w > 0.0 and q < len(sj):
+                                    acc[q] = acc.get(q, 0.0) + w
+                        tot = sum(acc.values())
+                        if tot <= 0:
+                            raise RetargetError("%s: mesh %s, vertex %d has no weights" % (path, nd.get("name"), v))
+                        pp = [0.0, 0.0, 0.0]
+                        nn = [0.0, 0.0, 0.0]
+                        wj = {}
+                        for q, w in acc.items():
+                            pp = [a + w / tot * b for a, b in zip(pp, apply(SM[q], P[v]))]
+                            nn = [a + w / tot * b for a, b in zip(nn, apply(SM[q], n0, 0.0))]
+                            wj[jix[sj[q]]] = wj.get(jix[sj[q]], 0.0) + w / tot
+                        c = (pp, _unit(nn), uv, wj)
+                    cache_c[v] = c
+                    return c
+                for k in range(0, len(idx) - 2, 3):
+                    t = (img, [corner(idx[k]), corner(idx[k + 1]), corner(idx[k + 2])])
+                    (self.tris if skin is not None else ptris).append(t)
+            if skin is None and ptris:
+                self.props.append({"name": nd.get("name") or "mesh%d" % ni, "joint": jix[h], "tris": ptris})
+        if not self.tris:
+            raise RetargetError("%s: no skinned triangles" % path)
+
+
+def load_model(path, up=None):
+    """Model (.dae) or GlbModel (.glb / .gltf) by the extension."""
+    if path.lower().endswith((".glb", ".gltf")):
+        return GlbModel(path, up)
+    return Model(path, up)
 
 
 # ---------------------------------------------------------------- the source (kit .glb)
 
 class Source:
     def __init__(self, path):
+        self.path = path
         self.ed = ngpanim.Edited(path)
         nodes = self.ed.nodes
         r = self.ed.names.get("WotM")
@@ -432,13 +650,80 @@ class Source:
     def world(self, i, clip, t, cache):
         return mul(self.root_inv, self.ed.world(i, clip, t, cache))
 
+    def layer_poses(self, base_ngp):
+        """{clip name: {node: world}} for each layer of the base .NGP the export came from (tools/ngprig.py layer_anims): the pose
+        the layer is added to, with its channels at 0. The export shows a layer as that pose plus the layer, the channels it
+        leaves alone at the base's stored pose (atMat), which is not always the bind pose (Congar's feet, ~30 degrees off);
+        measured from the bind pose, a layer would carry that difference and the game would add it on top of every move."""
+        import bonelabels
+        import ngprig
+        g = ngpanim.Game(base_ngp)
+        node_of = {}
+        for i, nd in enumerate(self.ed.nodes):
+            n = g.by_name.get(bonelabels.canonical(nd.get("name") or ""))
+            if n is not None:
+                node_of[i] = n
+        anims = g.anims()
+        ids = [a[0] for a in anims]
+        layer = ngprig.layer_anims(g, base_ngp)
+        out = {}
+        for aid, k, _st, _et, _n, an in anims:
+            if an not in layer:
+                continue
+            ctxs = g.contexts()
+            c = ctxs[g.main]
+            for _a, cv in g.curves(an):
+                if 0 <= cv.idx < c.nch:
+                    c.val[cv.idx] = 0.0
+                    c.dirty.add(cv.idx)
+            w = g.walk(ctxs)
+            nm = "a%03d" % aid + ("_%d" % k if ids.count(aid) > 1 else "")   # the export's name (tools/monglb.py)
+            out[nm] = {i: ngpanim.tr(w[n][1]) for i, n in node_of.items() if n in w}
+        return out
+
 
 # ---------------------------------------------------------------- the retarget
 
-def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front="+y", clips=None, own=None, log=print):
-    src = Source(src_path)
-    mdl = Model(model_path)
-    cfg = load_map(map_path)
+def turn_matrix(spec):
+    """"x90,z-90": quarter turns about the game's axes (x right, y front, z up), one after the other -> 4x4."""
+    M = eye()
+    for step in [s for s in re.split(r"[,\s]+", spec.strip()) if s]:
+        m = re.fullmatch(r"([xyz])([+-]?\d+)", step.lower())
+        if not m or int(m.group(2)) % 90:
+            raise RetargetError("turn %r: steps like x90, z-90, y180" % step)
+        a = int(m.group(2)) // 90 % 4
+        c, s = [1, 0, -1, 0][a], [0, 1, 0, -1][a]
+        R = {"x": [[1, 0, 0], [0, c, -s], [0, s, c]], "y": [[c, 0, s], [0, 1, 0], [-s, 0, c]],
+             "z": [[c, -s, 0], [s, c, 0], [0, 0, 1]]}[m.group(1)]
+        M = mul([[float(v) for v in r] + [0.0] for r in R] + [[0.0, 0.0, 0.0, 1.0]], M)
+    return M
+
+
+def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front=None, clips=None, own=None, log=print,
+          up=None, turn=None, rest=None, base=None):
+    """map_path: a map file, "auto" or the map itself (a dict). rest: a dict to fill with the posed rest instead of writing
+    out_path (the page's preview, tools/orientpage.py): "joints" [{"name", "parent", "pos", "kept"}], "tris" at the posed rest
+    in the game's axes and units, "cfg" the map. base: the .NGP src was exported from (its layers, Source.layer_poses)."""
+    src = src_path if isinstance(src_path, Source) else Source(src_path)        # loaded ones too (the page's previews)
+    mdl = model_path if not isinstance(model_path, str) else load_model(model_path, up)
+    src_path, model_path = src.path, mdl.path
+    if front is None:   # a Y-up scene faces +Z, which is -Y once it stands on Z
+        front = "-y" if mdl.up_axis == "y" else "+y"
+    log("model %s: %s up (%s), facing %s" % (os.path.basename(model_path), mdl.up_axis.upper(), mdl.up_from, front))
+    if map_path == "auto":   # made from the two skeletons (tools/automap.py) and kept next to the output, to edit
+        import automap
+        try:
+            cfg = automap.build_map(src_path, mdl, log)
+        except automap.MapError as e:
+            raise RetargetError("bone map: %s" % e)
+        mp = os.path.splitext(out_path)[0] + "_map.json"
+        with open(mp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=1)
+        log("bone map written to %s" % mp)
+    elif isinstance(map_path, dict):
+        cfg = map_path
+    else:
+        cfg = load_map(map_path)
     J = mdl.joints
     nj = len(J)
 
@@ -449,6 +734,9 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
 
     # ---- axes and size: model -> game (Z up, facing +Y)
     Cm = eye() if front == "+y" else [[-1.0, 0, 0, 0], [0, -1.0, 0, 0], [0, 0, 1.0, 0], [0, 0, 0, 1.0]]
+    if turn:
+        Cm = mul(turn_matrix(turn), Cm)
+        log("turned %s about the game's axes" % turn)
     zs = [apply(Cm, c[0])[2] for _i, t in mdl.tris for c in t]
     h0 = max(zs) - min(zs)
     if height is None:
@@ -467,7 +755,12 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
 
     # ---- the map
     bones = {}
+    rest_turn = {}   # joints only turned at rest ("turn" without "from"): rigid on the joint above
     for name, spec in cfg.get("bones", {}).items():
+        if "from" not in spec:
+            if spec.get("turn"):
+                rest_turn[jid(name)] = spec["turn"]
+            continue
         f = spec["from"]
         if isinstance(f, str):
             bones[jid(name)] = {"a": src.node(f), "b": None, "f": 0.0, "move": bool(spec.get("move")), "align": spec.get("align"),
@@ -475,6 +768,27 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
         else:
             bones[jid(name)] = {"a": src.node(f[0]), "b": src.node(f[1]), "f": float(f[2]), "move": bool(spec.get("move")),
                                 "align": spec.get("align"), "level": bool(spec.get("level")), "turn": spec.get("turn")}
+    clip_bones = {}   # animation id -> {joint: (a, b, f, aim)}: "clipBones", the joint turns otherwise in those clips
+    for cb in cfg.get("clipBones", []):
+        over = {}
+        for name, spec in cb.get("bones", {}).items():
+            j = jid(name)
+            if j not in bones:
+                raise RetargetError("map: clipBones joint %s has no \"from\" in \"bones\"" % name)
+            f = spec.get("from")
+            if f is None:
+                a, b, w = bones[j]["a"], bones[j]["b"], bones[j]["f"]
+            elif isinstance(f, str):
+                a, b, w = src.node(f), None, 0.0
+            else:
+                a, b, w = src.node(f[0]), src.node(f[1]), float(f[2])
+            aim = None
+            if spec.get("aim"):
+                cj, cbone = jid(spec["aim"][0]), src.node(spec["aim"][1])
+                aim = (cj, bones[j]["a"], cbone)
+            over[j] = (a, b, w, aim)
+        for aid in cb.get("clips", []):
+            clip_bones.setdefault(int(aid), {}).update(over)
     src_of = {}   # source bone -> model joint (for the locators)
     for j, b in bones.items():
         if b["b"] is None:
@@ -586,8 +900,8 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
             A[i] = with_pos(mul(Q, rot3(A[i])), pos(A[i]))
         if bones.get(i, {}).get("level"):
             A[i] = with_pos(mul(level_turn(i, A[i]), rot3(A[i])), pos(A[i]))
-        if bones.get(i, {}).get("turn"):
-            A[i] = with_pos(mul(axis_turn(bones[i]["turn"]), rot3(A[i])), pos(A[i]))
+        if bones.get(i, {}).get("turn") or i in rest_turn:
+            A[i] = with_pos(mul(axis_turn(bones[i]["turn"] if i in bones else rest_turn[i]), rot3(A[i])), pos(A[i]))
     # skin to the posed rest
     Kmat = [mul(A[i], inv(G0[i])) for i in range(nj)]
 
@@ -636,6 +950,10 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
             t = sum(w for _j, w in ws)
             cs.append((pp, _unit(nn), uv, [(j, w / t) for j, w in ws]))
         out_tris.append((img, cs))
+    if rest is not None:
+        rest.update({"cfg": cfg, "tris": out_tris, "joints": [{"name": j["name"], "parent": j["parent"], "pos": pos(A[i]),
+                                                               "kept": i in keep} for i, j in enumerate(J)]})
+        return rest
 
     # ---- locators
     k_size = height / src.height if src.height else s
@@ -708,7 +1026,9 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
 
     # ---- motion
     rest_src = {}
-    for b in {x for bb in bones.values() for x in (bb["a"], bb["b"]) if x is not None}:
+    for b in {x for bb in bones.values() for x in (bb["a"], bb["b"]) if x is not None} | \
+            {x for over in clip_bones.values() for t in over.values() for x in t[:2] + (t[3][1:] if t[3] else ())
+             if x is not None}:
         rest_src[b] = src.rest[b]
     move_k = {}
     for j, b in bones.items():
@@ -719,34 +1039,57 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
     for i in korder:
         p = kparent[i]
         Lk[i] = mul(inv(A[p]), A[i]) if p is not None else A[i]
-    want = None
-    if clips:
+    for over in clip_bones.values():
+        for j, t in over.items():
+            if t[3] and kparent.get(t[3][0]) != j:
+                raise RetargetError("map: clipBones %s aims at %s, which is not a kept child of it" % (
+                    J[j]["name"], J[t[3][0]]["name"]))
+    layer_pose = {}
+    if base:   # the layers turn from the pose they are added to, not from the bind pose
+        try:
+            layer_pose = src.layer_poses(base)
+        except (OSError, ValueError, ngpanim.AnimError) as e:
+            raise RetargetError("base %s: %s" % (os.path.basename(base), e))
+        log("%d layers measured from the pose the game adds them to (%s)" % (len(layer_pose), os.path.basename(base)))
+    want = want_names = None
+    if isinstance(clips, (list, tuple, set)):   # clip names ("a001", "a000_26"): the page's animation preview
+        want_names = set(clips)
+    elif clips:
         want = set(int(x) for x in clips.split(","))
     anims = []
     for nm, clip, frames in src.clips:
         m = re.match(r"a(\d+)", nm)
         if want is not None and (not m or int(m.group(1)) not in want):
             continue
+        if want_names is not None and nm not in want_names:
+            continue
         tracks = {i: ([], []) for i in korder}   # joint -> (quats, positions) local
         pscale = {}                              # prop -> scale per frame
+        lp = layer_pose.get(nm)
+        ref = {b: lp.get(b, rest_src[b]) if lp else rest_src[b] for b in rest_src}   # what the source bone turns from
+        over = clip_bones.get(int(m.group(1)), {}) if m else {}
         for f in range(frames):
             t = f / FPS
             cache = {}
             D = {}
             for b in rest_src:
                 W = src.world(b, clip, t, cache)
-                D[b] = (quat_of(mul(rot3(W), tmat(rot3(rest_src[b])))), pos(W))
+                D[b] = (quat_of(mul(rot3(W), tmat(rot3(ref[b])))), pos(W))
             Wt = {}
             for i in korder:
                 p = kparent[i]
                 bb = bones.get(i)
                 if bb is not None:
-                    q = D[bb["a"]][0] if bb["b"] is None else slerp(D[bb["a"]][0], D[bb["b"]][0], bb["f"])
+                    ra, rb, rf, aim = over[i] if i in over else (bb["a"], bb["b"], bb["f"], None)
+                    q = D[ra][0] if rb is None else slerp(D[ra][0], D[rb][0], rf)
                     R = mul(quat_col(q), rot3(A[i]))
+                    if aim:   # the segment to the child joint along the source's bone -> child bone, at every frame
+                        cj, sa, sb = aim
+                        R = mul(rot_between(apply(R, pos(Lk[cj]), 0.0), [x - y for x, y in zip(D[sb][1], D[sa][1])]), R)
                 else:
                     R = rot3(mul(Wt[p], Lk[i])) if p is not None else rot3(A[i])
                 if i in move_k:
-                    d = [a - c for a, c in zip(D[bb["a"]][1], pos(rest_src[bb["a"]]))]
+                    d = [a - c for a, c in zip(D[bb["a"]][1], pos(ref[bb["a"]]))]
                     P = [a + move_k[i] * c for a, c in zip(pos(A[i]), d)]
                 elif p is not None:
                     P = apply(Wt[p], pos(Lk[i]))
@@ -794,7 +1137,7 @@ def build(src_path, model_path, map_path, out_path, size=1.0, height=None, front
                     p = kparent[i]
                     k = given.get(i)
                     if k is not None:
-                        Wd = with_pos(quat_col(k[f][:4]), k[f][4:7])
+                        Wd = mul(mdl.up, with_pos(quat_col(k[f][:4]), k[f][4:7]))
                         Wt[i] = with_pos(rot3(mul(Cm, Wd)), to_game_p(pos(Wd)))
                         if U is not None:
                             Wt[i] = mul(U, Wt[i])
@@ -844,6 +1187,14 @@ def ngprig_locator_id(name):
 
 # ---------------------------------------------------------------- the .glb
 
+def image_data(mdl, key):
+    """(name, bytes or None) of a model image: a file next to a .dae, or an image inside a .glb (mdl.images)."""
+    if key in getattr(mdl, "images", {}):
+        return mdl.images[key]
+    name = os.path.splitext(os.path.basename(key))[0]
+    return name, (open(key, "rb").read() if os.path.isfile(key) else None)
+
+
 def write_glb(path, mdl, J, korder, kparent, Lk, A, tris, locs, anims, log, props=()):
     binb = bytearray()
     j = {"asset": {"version": "2.0", "generator": "WotM tools/retarget.py"}, "scene": 0, "scenes": [{"nodes": [0]}],
@@ -886,17 +1237,26 @@ def write_glb(path, mdl, J, korder, kparent, Lk, A, tris, locs, anims, log, prop
         q = quat_of(tmat(rot3(Ai)))
         j["nodes"].append({"name": nm, "translation": lp, "rotation": q})
         j["nodes"][nidx[ji]].setdefault("children", []).append(len(j["nodes"]) - 1)
-    # mesh: one primitive per image
-    imgs = sorted({img for img, _t in list(tris) + [x for pr in props for x in pr["tris"]] if img}, key=str)
+    # mesh: one primitive per image; an image that is missing or not PNG/JPEG goes untextured, with a warning
+    imgs = []
+    got = {}
+    for im in sorted({img for img, _t in list(tris) + [x for pr in props for x in pr["tris"]] if img}, key=str):
+        name, data = image_data(mdl, im)
+        mime = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg"}
+        mt = next((v for k, v in mime.items() if data and data.startswith(k)), None)
+        if mt is None:
+            log("warning: image %s %s; drawn without it" % (name, "not found" if data is None else "is not PNG or JPEG"))
+            continue
+        got[im] = (name, data, mt)
+        imgs.append(im)
+    tris = [(img if img in got else None, t) for img, t in tris]
+    props = [dict(pr, tris=[(img if img in got else None, t) for img, t in pr["tris"]]) for pr in props]
     mat_of = {}
     for k, im in enumerate(imgs):
-        data = open(im, "rb").read()
-        if data[:8] != b"\x89PNG\r\n\x1a\n":
-            raise RetargetError("%s: textures must be PNG" % im)
-        j["images"].append({"name": os.path.splitext(os.path.basename(im))[0], "mimeType": "image/png", "bufferView": view(data)})
+        name, data, mt = got[im]
+        j["images"].append({"name": name, "mimeType": mt, "bufferView": view(data)})
         j["textures"].append({"source": k, "sampler": 0})
-        j["materials"].append({"name": os.path.splitext(os.path.basename(im))[0],
-                               "pbrMetallicRoughness": {"baseColorTexture": {"index": k}, "metallicFactor": 0.0}})
+        j["materials"].append({"name": name, "pbrMetallicRoughness": {"baseColorTexture": {"index": k}, "metallicFactor": 0.0}})
         mat_of[im] = k
     sj = {i: q for q, i in enumerate(korder)}
     prims = []
@@ -1002,7 +1362,7 @@ def write_glb(path, mdl, J, korder, kparent, Lk, A, tris, locs, anims, log, prop
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="retarget a kit .glb's animations onto a rigged model (Collada) for ngprig")
+    ap = argparse.ArgumentParser(description="retarget a kit .glb's animations onto a rigged model (.dae, .glb, .gltf) for ngprig")
     ap.add_argument("source")
     ap.add_argument("model")
     ap.add_argument("map")
@@ -1010,12 +1370,23 @@ def main(argv):
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--size", type=float, default=1.0, help="height as a fraction of the source's (default 1)")
     g.add_argument("--height", type=float, help="height in game units")
-    ap.add_argument("--front", choices=("+y", "-y"), default="+y", help="the way the model faces (Z up)")
+    ap.add_argument("--front", choices=("+y", "-y"), help="the way the model faces once Z is up (default: +y for a Z-up "
+                                                          "scene, -y for a Y-up one)")
+    ap.add_argument("--up", choices=("y", "z"), help="the scene's up axis (default: the file's; a .dae without <up_axis> "
+                                                     "by where its head joint is)")
+    ap.add_argument("--turn", help="quarter turns about the game's axes after up and front, e.g. x90,z180 (x right, y front, "
+                                   "z up)")
     ap.add_argument("--clips", help="only these animation ids (e.g. 90,1)")
     ap.add_argument("--own", help="the model's own clips (JSON) in place of the source's with the same id")
-    a = ap.parse_args(argv)
+    ap.add_argument("--base", help="the .NGP the source was exported from: its layers turn from the pose the game adds "
+                                   "them to")
+    argv = list(argv)
+    for k, x in enumerate(argv[:-1]):   # "--front -y": argparse would read -y as an option
+        if x == "--front" and argv[k + 1] in ("-y", "+y"):
+            argv[k:k + 2] = ["--front=" + argv[k + 1], ""]
+    a = ap.parse_args([x for x in argv if x != ""])
     try:
-        build(a.source, a.model, a.map, a.out, a.size, a.height, a.front, a.clips, a.own)
+        build(a.source, a.model, a.map, a.out, a.size, a.height, a.front, a.clips, a.own, up=a.up, turn=a.turn, base=a.base)
     except (RetargetError, ngpanim.AnimError, OSError, KeyError, ValueError) as e:
         print("error: %s" % e, file=sys.stderr)
         return 1

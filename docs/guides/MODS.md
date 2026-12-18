@@ -18,96 +18,252 @@ Loader rules (`native/wotm_mods.hpp`): a folder starting with `_` or `.` is disa
 in alphabetical order wins (you can use `10_base`, `20_extra`); `WOTM_MODS=<folder>` changes the folder and `WOTM_MODS=0` turns the folder off (the generated army files stay). The
 log (`logs\live.err.log`) lists each file and each texture that came from a mod (`[mods] ...`).
 
+**Test mods**: a `mod.json` at the mod's root with `{"test": true}` keeps the whole mod off (files, custom monsters, skins, custom
+stages and level patches), so what was made to try a feature does not show on the select screens. `WOTM_TEST_MODS=1` loads them
+(the launcher's **Show test mods** box; the launcher lists their monsters and skins with "(test)" and turns the variable on by itself
+when the direct match uses one). Log: `[mods] teste_anim: mod de teste, desligado (WOTM_TEST_MODS=1 liga)`. `tools/release.ps1`
+leaves them out of the zip.
+
 **Project mods** live in `mods/<mod>/` at the repo root: Goliath Prime (`mods/Goliath Prime/`), Cerebulon (`mods/Cerebulon/`),
-Godzilla (`mods/Godzilla/`), CJ (`mods/CJ/`) and the "Recompiled" logo of the intro (`mods/recompiled_logo/`). A project mod carries everything it needs
+Godzilla (prototype) (`mods/Godzilla/`), Godzilla 2000 and Godzilla 90s (`mods/Godzilla 2000/`, `mods/Godzilla 90s/`, from *Godzilla: Save the Earth*), CJ (`mods/CJ/`) and the "Recompiled" logo of the intro (`mods/recompiled_logo/`). A project mod carries everything it needs
 to run, including models and sounds from other games and the files the game loads built on top of the disc's (`.NGP`, `.PTR`, `.TEX`,
-`.RTX`, `.BNK`, edited disc textures). The sources it was made from (models, rigs, conversion scripts, WAVs) live in
-`mods/_<name>_src/` (Godzilla: `mods/_godzilla_src/`, `_godzilla1954_src/`, `_godzilla2000_src/`; CJ: `mods/_cj_src/`). Mecha is the exception:
-`tools/mechamon.py` builds its files from the disc, so only its `monster.json` is in the repo.
+`.RTX`, `.BNK`, edited disc textures). The sources it was made from (models, rigs, conversion scripts, WAVs) stay out of the
+repo: `mods/_<name>_src/` is ignored by git and lives only on the machine of whoever made the mod.
 `tools/sync_mods.ps1` mirrors each folder of `mods/` to `<runtime>\discroot\mods\` (`run_live.ps1` calls it on every boot and
 `setup_runtime.ps1` on install; `WOTM_RECOMP_DIR` or `.wotm_recomp_dir` give the runtime). Only the folders that exist in the repo are
 mirrored; the ones that exist only in `discroot\mods\` (yours, `_work`) stay as they are. Without a `mods` folder (with exactly that name: on
 Windows the path `mods` falls on the disc's `MOD\`, the IRX one) next to the ELF, the game and the launcher read the repo's `mods/`
-(`WOTM_REPO`, which `run_live.bat` and the launcher pass). Folders that start with `_` (sources, `_work`) are not mirrored and the
+(`WOTM_REPO`, which `run_live.bat` and the launcher pass). The launcher lists the mods of the runtime's `discroot\mods\` (the
+runtime from `WOTM_RECOMP_DIR` or `.wotm_recomp_dir`), the folder the game reads, so mods that exist only there show up too. Folders that start with `_` (sources, `_work`) are not mirrored and the
 game does not read them.
 
-## Interface (`tools/modkit_gui.py`, the launcher's "Mod kit" button)
+## Interface (the kit in a browser tab, the launcher's "Mod kit" button)
 
-`pythonw tools/modkit_gui.py`, or the **Mod kit** button of `WotM_Launcher.exe`. It needs Python 3 with Pillow (`pip install pillow`). The window is in English.
+`pythonw tools/modkit_gui.py`, or the **Mod kit** button of `WotM_Launcher.exe`, opens the kit as a tab of the default browser:
+`tools/modkit_web.py` serves it from `127.0.0.1` and runs `modkit.py` for it (the page is `tools/modkit_web/`). It needs Python 3
+with Pillow (`pip install pillow`) and numpy for the 3D previews and the 3D model export. One kit at a time: starting it again opens
+another tab on the one running. Closing the tab quits the kit (about 15 s later, once a running task ends), as does **Quit**. The
+pages are in English.
 
-In the release zip it is `WotM_ModKit.exe`, next to `wotm.exe` (built by `tools/build_modkit.ps1` with PyInstaller, Python, Tk and
-Pillow inside; `tools/release.ps1` calls it). There it finds by itself what `wotm.exe` uses: the ISO in `wotm.ini` (`iso=`) and the mods
+In the release zip it is `WotM_ModKit.exe`, next to `wotm.exe` (built by `tools/build_modkit.ps1` with PyInstaller, Python, Tk for the
+file dialogs, Pillow and numpy inside; `tools/release.ps1` calls it). There it finds by itself what `wotm.exe` uses: the ISO in `wotm.ini` (`iso=`) and the mods
 folder (`<data>/mods`, otherwise `<game>/mods`, where `<data>` is the game folder or `%LOCALAPPDATA%\WotM`).
 
-**Game disc** takes the `.iso` or the extracted disc folder. With the ISO, each file the kit needs is copied once to
+The page dresses in the game's menus: the header is the drive-in's horizon with the title the game shows (an enabled mod's `SHELL/shell_t0140.png` and `shell_t0141.png`, as `mods/recompiled_logo/`, else the disc's), and the lists show the costumes'
+portraits (square, the normal face, and the rage one while the pointer is over it), the monsters' name logos and the stages' pictures. All of it is read from the user's disc when the page asks
+(`tools/modkit_web_art.py`, `GET /api/art`: the title, the sky and the tree line from `SHELL/SHELL.TEX`, the logos and the stage pictures
+with the palettes `native/wotm_savepics.hpp` uses); without a disc the page keeps a plain night sky and the names in letters.
+
+**Play** (green, next to Setup; `tools/modkit_web_play.py`) opens the game with the mods folder the kit edits (`WOTM_MODS`, and
+`WOTM_TEST_MODS=1` when the mod being edited is a test mod). Its arrow opens *Straight into a fight*: your monster and costume, a CPU
+opponent (or none) and the stage, among the game's and the custom monsters, skins and custom stages of the mod being edited; **Play**
+there starts the game in that fight (`WOTM_MATCH`), and the menu keeps the last choice. The game is the executable set in Setup
+(*Game*); in the release the `wotm.exe` next to the kit is the default; with none, the first **Play** asks for the path. A `.bat` or
+`.ps1` works too (`run_live.bat` of a development clone, run with `-Auto 0`).
+
+**Setup** (top right) holds the **Game disc**, the **Mods folder** and the **Game** (the executable Play opens), the sound settings (**Volume** and "Play sounds on click", the
+same two that show under a sound's preview) and the **Editors** (the program that opens each kind of file: `.png`, `.wav` and any type
+set once through **Open with...**; empty = the system's default program, and for sounds, playing in the kit). It opens by itself, with
+a red mark on the button, while the disc or the mods folder is missing or wrong. The disc is the `.iso` or the extracted disc folder. With the ISO, each file the kit needs is copied once to
 `%LOCALAPPDATA%\WotM\modkit_disc\<key>\` (one folder per image; `tools/iso9660.py` reads it), and the rest works as with the folder.
 
-A mod is a project: at the top, **Mod: [list] [New mod...]** picks the mod (New mod creates the mod folder and its work folder,
-`<mods>/_work/<mod>/`; the name only has letters, digits, `_` and `-`, starting with a letter or digit). When you pick the mod, its files
+A mod is a project: at the top, **Your mod: [list] [+ New mod]** picks the mod (New mod creates the mod folder and its work folder,
+`<mods>/_work/<mod>/`; the name is the folder's, spaces included, up to 64 ASCII characters (the runtime reads folder names in the ANSI code page), not starting with `_` or `.`, without `\ / : * ? " < > |`
+and not a name Windows keeps (`CON`, `NUL`, `COM1`...); Rename takes the same names; when the name is of a mod
+deleted by hand whose work folder stayed, it asks whether to delete those files or keep them in the new mod). A skin or a custom
+monster whose `skin.json`/`monster.json` is gone but whose files are still in the work folder shows in the list as "missing", with a
+button that deletes them. When you pick the mod, its files
 that the work folder does not have (a mod made earlier or by hand) are copied there and show up as edited; Build takes them back.
 A file removed from the work folder on purpose does not come back. The picked mod governs Extract, the right-hand list and Build; changing the mod changes the whole
-work area. Without a mod, the right-hand list is empty and the buttons tied to it are disabled, with the hint "Pick or create a mod first".
+work area. Without a mod, a start screen takes the page below the header: the user's mods as a list on the left (a click opens one) and a
+**Create new mod** button on the right. Each mod's icons say what it changes, from its files (`modkit.mod_kinds`): map
+(`stages/`, `levels/`, `props/`, `prefabs/`, `LVL/`), custom monster (`monster.json`), skin (`skin.json`), 3D model (`.NGP`/`.PTR`
+outside a map), textures (an image or `.TEX`/`.RTX` outside a map, the logo and portraits included) and sounds (`.BNK`, `.WAV`, music,
+narrator); the first is the big icon, the others follow the name, and folders starting with `_` (sources) do not count. Each mod's row has **Rename** (✎, F2, or the right-click menu: the mod's folder and its work
+folder take the new name, and the paths the work folder's `.json` files keep into it follow) and **Delete** (🗑, the Delete key, or the
+right-click menu: after a confirmation, both folders go to the Recycle Bin, `gio trash` on Linux); **Pick a mod...** in the header's list, or a click on the logo, comes back to it. A mod with nothing in it shows three
+starting points (**New skin**, **New monster**, **From the disc**), and the same three show in the preview while nothing is picked.
 
-1. **Pick from the disc** (left): monsters by name and costume (Togera › Costume 1, and its sound banks), bosses, stages by their in-game
-   name, menu and screens, sound banks, music and speech. Search field; Ctrl/Shift pick several; double click or "Extract selected".
-2. **Edit <mod>'s work folder** (right): one group per disc file ("MON/MONKEY0 (Congar, costume 1)"); after extracting, the
-   new group opens and the others close. Thumbnails, size and state ("edited" = changed since extraction). A texture the export could not
+The number of each step (1, 2, 3) is a button that hides its section to give room to the others: 1 and 2 shrink to a thin bar
+at the side (one of them always stays open; **From the disc** opens 1 again), 3 shrinks to its title line, which also gives the height
+back. Click the number again to bring it back; the choice is kept in this browser.
+
+1. **Pick from the game disc** (left): monsters by name with their portraits and costumes (Togera › Costume 1, and its sound banks),
+   bosses, stages by their in-game name with their pictures, menu and screens, sound banks, music and speech. Search field (names and
+   file names); Ctrl/Shift pick several; double click or **Extract to my mod**.
+2. **Edit <mod>** (right): one group per disc file, skin or custom monster, each with its picture, name, kind (Skin, Monster,
+   Costume, Level, Sounds...), file count and edited count; the **⋯** button on a group opens the same menu as the right click. After
+   extracting, the new group opens and the others close. Thumbnails (a file without one shows an icon and a word for its kind: Model, Source, Textures, Sound, Voice, Stats, AI), size and state ("edited" = changed since extraction and in the mod as the last Build sent it; "to build" = what the next Build changes in the mod: a file changed since the last Build, or one reverted after it, whose edited copy the Build takes out of the mod; "source" = a `.glb`/`.gltf`/`.blend` or an image editor's project (`.psd`, `.xcf`, `.kra`, `.pdn`), which stays in the work folder and Build skips; clicking a file says what it is). An open group with more than one kind of file splits them under three headings: **Textures and sounds** (what you edit), **Game files** (already in the game's format, made or copied by the kit; closed at first) and **Sources**. A texture the export could not
    color comes out gray with `_sempaleta` in the name; `pack` writes it without the suffix (the game accepts both). Preview
-   of the image (with a checkerboard behind the alpha) or the sound's waveform. A sound plays in the window itself on click ("play sounds on click"
-   turns it off) or on double click; "Stop" stops it. Double clicking a texture opens it in the editor chosen in **Editors...** (one program per
-   type, `.png` and `.wav`; empty = Windows default program; with a `.wav` editor set, double clicking a sound opens it there).
+   of the image (with a checkerboard behind the alpha) or the sound's waveform (at most 200 pixels tall); a file with nothing to draw
+   (`.TEX`, `.PTR`, `.CHR`...) shows only what it is. A sound plays in the page itself on click ("play sounds on click" turns it off)
+   or on double click; under its waveform are **Play**, **Stop**, the volume and "play sounds on click" (the last two also in Setup).
+   Double clicking a texture opens it in its editor (Setup, *Editors*; with a `.wav` editor set, double clicking a sound opens it there).
+   A monster costume group, a skin or a custom monster shows its model in 3D (with the monster's name logo, or a custom's `logo`, or
+   its name in big letters, over the view), standing in its idle with the work folder's PNGs over
+   the disc's textures (an edited texture shows on the model), and under it the list of the model's animations, named by kind (walk,
+   idle, attacks with the buttons that play them, the special...), with play, a frame slider and the speed; each animation is the
+   model's own, posed as the game poses it (`tools/monglb.py`; without the fur springs and the blended layers). A 3D file of the work
+   folder (`.glb`, `.gltf`, `.dae`, `.NGP`) shows the model itself (an `.NGP` with the PNGs of its folder over its textures). Drag
+   turns the view, the wheel zooms.
+   Picking a file or a folder (the disc, Replace with..., Import...) opens the system's own dialog, in the folder of the last pick
+   (Replace with... in the folder of the last replacement).
    Right click on the list: Play, Open in ..., **Open with...** (picks the program and asks whether it becomes the default), **Replace with...** (only with one file
-   selected: replaces it with the file you pick and writes it with the right name; JPG, BMP, TGA etc. become PNG; warns if the aspect ratio
-   changes; sound only accepts WAV), Show in folder, **Revert to original** (only shows up if there are edited files in the selection; on a group, reverts its
+   selected: replaces it with the file you pick and writes it with the right name; JPG, BMP, TGA etc. become PNG; a picture of another
+   aspect ratio is stretched to the game texture's, nearest neighbour, keeping its width; sound only accepts WAV), Show in folder, **Revert to original** (only shows up if there are edited files in the selection; on a group, reverts its
    edited files; extracts again from the disc and asks for confirmation first),
    **Save to folder...** (copies the selected files, or the whole group, to a folder) and Remove (the Del key too). Clicking a
    section only selects it: open and play apply only to files picked one by one; on a section, right click saves or removes everything.
-3. **Build** (bottom): **Build mod** (`pack` of the picked mod), **Check mods**, **Open mods folder** and **Open work folder**. The log
-   sits at the bottom, with a divider you can drag up and down.
+3. **Build and play** (bottom left): **Build mod** (`pack` of the picked mod), **Check mods**, **Mods folder** and **Work folder**.
+   **Build mod** glows with a count while the work folder has changes the mod lacks (the "to build" files; the list comes again when
+   the kit's window gets the focus back, after saving in an image or sound editor). Only work folder files wait for the Build: what a
+   panel saves (names, camera, narrator, special, a custom's HUD portrait and logo, a skin's settings) is written in the mod at once.
+   `pack` records in `modkit.json` what it sent for each file ("built", its sha1, and "out", what it wrote in the mod).
+   **Messages** (the log) sits next to it, with a divider above you can drag up and down (its height is kept by the browser). One task
+   runs at a time; the buttons of the others wait for it.
 
-The folders (disc and mods), the last mod, the editors, the log height and the last "Save to folder" folder are kept in
+The folders (disc and mods), the last mod, the editors, the volume, the last picked, replaced and "Save to folder" folders and the kit's port are kept in
 `~/.wotm_modkit.json` (in `WotM_ModKit.exe`, `modkit.json` in the game's data folder, next to `wotm.ini`); a saved folder that no
 longer exists falls back to the default. Underneath are the same functions of `modkit.py` below.
 
-**Skins from the window.** **New skin...** (in the list header, next to Refresh) opens a dialog: *Monster* (a list with the ten
-playable monsters and the known custom monsters; it also accepts a typed id, which counts as a custom monster id: no extracted textures
-and `skin.json` without `base`), *Base costume* (0 to 3, with each costume's portrait; a costume not on the disc is disabled; for a
+**Skins from the window.** **+ New skin** (in the list header) opens a dialog: *Monster* (a list with the ten
+playable monsters and the custom monsters the mods have; its last entry, "Another custom monster", takes a typed id, which counts as a
+custom monster id: no extracted textures and `skin.json` without `base`), *Base costume* (0 to 3, with each costume's portrait; a costume not on the disc is disabled; for a
 custom the default is the `costume` of `monster.json`), *Name*, *Id* (derived from the name, editable) and "CPUs may pick this skin". It creates the
-`skin.json` in `mods/<mod>/skins/<id>/` and extracts the base costume's textures to the work folder. In the list, the skin is its own group
-at the top ("Skin: NAME (monster/id, base N)"); when selected, the preview becomes the properties panel (Name, Base, CPUs may pick,
-*Mesh* with **Export to Blender**, **Import mesh...** and **Import animations...** (see "Mesh and animations from Blender" below), **Save** rewrites `skin.json`). Right click on the group: **Duplicate skin...** (copies the skin in the mod and in the work folder with the new
-id) and **Delete skin**. With a playable monster costume group selected (e.g. "MON/SHOGUN3"), the header's **Turn into skin...** button (also
-on right click) creates the skin with that monster and costume and moves the group's PNGs to its folder, so the original costume stays untouched in Build; if the mod already has
+`skin.json` in `mods/<mod>/skins/<id>/` and extracts the base costume's textures to the work folder. A skin of a custom monster that has
+a 3D model of its own starts as a copy of that model instead (its `.NGP`, `.PTR`, `.TEX`, `.RTX`, PNGs and bone maps, named after the
+skin's base costume, all marked edited, and its `.blender.json`, so Export 3D model and Adjust bones go on from the same files); the
+base costume then gives only the sounds and what the folder lacks. In the list, the skin is its own group
+at the top (its name, "Skin for <monster>" and its portrait: the portrait texture in its folder, else the base costume's; the 3D view shows the skin's own model when it has one); when selected, the preview becomes the properties panel (Name, *Base costume* (the disc costume the skin is made on, which gives whatever its folder lacks and its sounds; a custom's skin has a last choice, "As <custom>", with the custom's portrait: no `base` in `skin.json`, the custom's own costume), CPUs may pick, *HUD portrait* and *Name logo* (**Set...**, as a custom monster's; the logo goes in `skin.json`);
+every change rewrites `skin.json` at once. A skin of a custom monster that has a 3D model of its own, without one itself (a skin made before, or by
+hand), shows the base type's disc costume in the game: the panel says so with **Copy <custom>'s model** (`modkit.skin_copy_model`: the
+custom's model in its place, its old PNGs out), and **Check mods** warns. The *3D model* tab with what the skin uses now, **Check model...**, **Export 3D model**, **Import mesh...** and **Import animations...** (see "Mesh and animations from a 3D editor" below), and also **Import rigged model...** / **Adjust bones...** and **Import character with animations...**, which give only that skin a new body (a skin of a game monster as well as of a custom: the fight data stays the monster's) (`modkit.py skin rigged|rig <mod> <id> ...`)). Right click on the group: **Duplicate skin...** (copies the skin in the mod and in the work folder with the new
+id) and **Delete skin**. With a playable monster costume group selected (e.g. "MON/SHOGUN3"), **Turn into skin...** (under its 3D view,
+in the header and on right click) creates the skin with that monster and costume and moves the group's PNGs to its folder, so the original costume stays untouched in Build; if the mod already has
 those PNGs packed in `MON/`, the window warns and offers to delete them.
 
-**Custom monsters from the window.** **New monster...** (next to New skin) opens a dialog: *Base type* (the ten playable monsters and the three
+**Custom monsters from the window.** **+ New monster** (next to New skin) opens a dialog: *Base type* (the ten playable monsters and the three
 accepted bosses, with a note of what the boss lacks), *Costume* (with the portraits; for Goliath the default is 1), *Name*, *Id* (derived from the
 name; it cannot be a playable monster's name), *Camera* (the type's own or another monster's, with the distance in %; for Goliath and
 Jelly it defaults to Togera's at 200% and 300%), *Narrator* (the `narrator/*.mp3` the port finds), "Own look" and "CPUs may pick this monster".
 It creates the `monster.json` in `mods/<mod>/monsters/<id>/` and, with "Own look", writes `"files": true` and extracts the costume's textures to
 `monsters/<id>/files/` in the work folder: on Build the edited PNGs go to the monster's `files/` folder and apply only to it (the
-disc costume stays untouched). In the list, the monster is a group at the top ("Monster: NAME (custom id, base X costume N)"); when selected, the
-preview becomes the properties panel: Name, Camera, Narrator, *Rules* (the `kind`), *Special* (the `special`), CPUs, *HUD portrait* (**Set...** copies the image to
-`portrait.png` and writes the right `portraitTex` of the costume's `.RTX`; **Remove** goes back to the costume's) and *Look* (how many textures and the own
-model; **Import model files...** copies `.NGP` + `.PTR`, and optional `.TEX`/`.RTX`, to `files/`; **Extract stats** extracts the base
-type's `.CHR` and `.AIC` files to `files/`, where the edited ones become the monster's own; **Extract sounds** extracts the base type's
-sound bank as WAVs to `files/`, and on Build the replaced ones make the monster's own bank; **Export to Blender**, **Import mesh...** and
-**Import animations...**, below). **Save** rewrites `monster.json`
-keeping the other keys. Right click on the group: **New skin for this monster...**, **Duplicate monster...** and **Delete monster** (its
+disc costume stays untouched). In the list, the monster is a group at the top (its name, "Custom monster, built on top of <base>" and its HUD portrait: the one set with **Set...**, else the portrait texture in its files, edited or not, else the base costume's); when selected, the
+preview becomes the properties panel; every change rewrites `monster.json` at once, keeping the other keys. *Settings*: Name, Narrator, *Special move* (the `special`), CPUs, *HUD portrait* (the one the game shows; **Set...** copies the image to
+`portrait.png`, stretched to 2:1 if needed, and writes the right `portraitTex` of the costume's `.RTX`; **Remove** goes back to the costume's), *Name logo* (**Set...** copies the image to `logo.png`, stretched to 2:1 if needed, and writes `logo`; **Remove** takes it out: the name in letters) and *Appearance* (its
+own files or the disc costume); *Special rules* (the `kind`) only shows when `monster.json` has one. Each setting says what it is on hover.
+*Camera*: whose camera (the type's own or another monster's) and the distance from the monster to the camera (a slider and the
+number, 10 to 1000 %; the type's own camera keeps its distance); while the tab shows, the 3D view looks through POV 0 of that camera
+(the `.CHR` camera key 0xFC6 as the port reads it: position `m_00`, looking at `m_20`, the vertical field of view at `+0x4C`, all
+scaled), over a ground grid and with the game's 16:9 screen marked; the game's camera also turns with the speed and the ground.
+*Portrait* (in a custom monster's panel and in a skin's) is not a page either: it opens a full-screen view that makes the HUD portrait from
+the 3D model, also reached by **or create it from the model →** under *HUD portrait* in *Settings*. On the left, the model in a square over
+black with its animation list, play and frame slider: drag turns it, right-drag moves it, the wheel zooms toward the pointer. On the right,
+the portrait as the game shows it, redrawn as the view changes: the model over black with a white outline and a grey glow around its
+silhouette (as the game's portraits), the normal face on the left half and the rage one on the right (a redder copy, or the same), with
+sliders for *Light*, *Outline* and *Glow*. **Use as HUD portrait** stores it (512x256, rows bottom-up as the HUD texture) the way **Set...**
+does, and closes the view: a custom's `portrait.png` and `portraitTex` (in the mod at once), a skin's portrait texture in its folder (in the
+mod after **Build mod**). **Edit...** by *HUD portrait* in *Settings* opens that file in the work folder (Setup, "Editors") to paint the
+rage details; **Build mod** takes the edits to the mod. **Set...** with an image of one's own stays as it is (`portrait.js`; server side
+`act_portrait_make`, `act_portrait_open`).
+*Moves* is not a page of the panel: picking it opens a full-screen view over the kit (**Close** or Escape goes back to the tab that was
+open), in three columns: the monster's moves on the left, the picked move's numbers in the middle and the 3D model playing it on the right.
+The numbers are the training mode's, read from its `.CHR` (its own in `files/`, else the base type's):
+the punches (damage, the frames where the hit is tested, length in frames at 60 per second, radius, stun, knockback,
+the bones that hit), the moves with an object in hand (damage multiplier) and the special states'
+numbers. A select on the left picks what the list holds (Punches, With an object, Other moves, Specials). Punches and With an object are
+a tree of the combo: the six moves that start one (LIGHT, FORWARD + LIGHT, BACK + LIGHT, HEAVY, FORWARD + HEAVY, BACK + HEAVY), and the arrow of
+a move opens the moves that may follow it, the same button first (a move follows another when the other's delay for it, in ms, is above 0).
+Each row has the damage, the hit frames and the damage of the combo up to it; a grayed row is a step the game does not play as a move of its
+own: it does no damage (a filler slot of the file, with no bone that tests a hit; the files of the disc are padded with them past the end of their
+combos) or it is identical to the step before it for the same button (the table repeats the last move of a chain past its end, as `chr_moves.py`
+does for a chain that is shorter than `maxChain`); its hover text says which. The buttons are pictures, not words: a white fist in a red ring is HEAVY (Triangle) and in a blue ring LIGHT
+(Square), an arrow up before it means FORWARD + and an arrow down BACK +; the grab and its throw (Other moves) have an open hand. The name
+is the hover text. The icons are Phosphor Icons (`tools/level_editor/web/vendor/phosphor/`, MIT, drawn as CSS masks). A move of the list plays its animation in the 3D view, at the move's speed, and
+the player under it counts the game's frames and paints the hit frames red on its slider (its speed select slows the playback down; the list of animations is
+not there, since the move picks the animation). It also draws the move's hit sphere (the radius of the table) at each bone that tests the hit, red while the
+hit window is open and dim outside it; the **hit spheres** box in the header turns that on and off (kept between runs). The spheres
+hang from the empties `loc_<hex id>` that the animation preview's `.glb` carries on the locator bones (`monglb.py`, `locators=True`). The frames come from the animation length of the monster's model divided by the move's speed
+(the hit pause and the blend back to idle are not counted, and the training mode's frame data, measured in a fight, differs from these estimates); the file keeps the
+hit window as two fractions of the animation (0 to 1), which are the fields. With the monster's own `.CHR` (**Give it its own .CHR to edit**, the same as
+**Extract stats**) the picked move's numbers (damage, hit window, radius, stun, knockback, hit pause, speed, stamina, animation id) are fields
+(**Values**) that save by themselves into that file, with the limits the game can take, and so are the six delays that say which move may
+follow it in the combo (**Comboable moves after this one**, ms, 0 = none); without it the same values are shown as text, and the disc's `.CHR`
+is never edited. Above the values, plain lines give what the fields do not: the hit frames (of the move's length), the bones that test the hit,
+the animation's name, the blend into the move (the delay of the move before it, or its own first-move delay at step 1: the game blends from the
+pose before over that time and does not test the hit meanwhile, so the line says how many frames of the hit window that hides) and the frame where
+the next move of the combo starts (the animation reaches the file's chain point, `chain_at`, with the next button already pressed; if that is before the hit window
+ends the hit is cut short, and the line says by how many frames). The warnings box says the same for a chain point before the hit window ends and for a blend that covers the whole hit
+window. The view **Other moves** has the butt slam
+(stamina and the shockwave rings), the ram attack, the grab's range and the throw's damage, with the training mode's descriptions, and **Specials**
+the numbers of the special states, all of them fields too (the list holds one entry per state, and each plays the animation the game uses for it in the 3D view, with no hit window or sphere: the butt slam's drop, the ram's impact, the grab's reach, the throw, the crowd control loop and, for any other special, its active loop; the ids are the same for every monster, see `ANIM_IDS.md`).
+A veil with a spinner holds the middle column and the 3D view while something loads (the table, an animation, a saved change). The damage of the hits inside a grab, the getting-up attack, the counter window and the
+taunt are in the game's code for each monster type, not in the `.CHR`, so the kit does not show them. A box lists the moves of
+the file that cannot work (a hit window outside 0..1, an animation the model does not have, no bone to test the hit, a combo step that is
+empty). `python tools/modkit.py moves <monster>` and `moves <mod> <id> [--json]` print the same tables and the warnings, and
+the move check below, and
+`moves set <mod> <id> punch|object <step> <type> <field>=<value>` changes one number of a move (`next_0`..`next_5` are the combo delays) and
+`moves set <mod> <id> key <0xKEY> <0xOFFSET> <value>` one of the Other moves or Specials. The same view (read only) opens from the button
+**Moves of this monster...** in the panel of every costume of a game monster. **Move check** (the box at the top of the middle column, and `python tools/move_check.py`): a
+monster's moves are checked without playing. The box lists one line per finding, the worst first (the buttons of the move or of the two
+moves of a combo link, its step, a few words); a click picks that move in the list, where the finding shows what was measured and
+**How to fix** by the names of the fields below it (the get-up attack's finding opens in the box and plays its animation), and the
+moves with a finding carry a mark in the list. Changing a number checks everything again. The picked move also shows **Free again**
+(the frame the attacker is out of the move), **On hit** (who acts first after it hits), **Combo gap** (how long after the previous
+move's hit it lands and how much of that the victim is free) and **Reach**. The fields **Next move at**, **Wind-down from**,
+**Wind-down speed** and **First-move blend** are the combo timing of a punch (`chain_at`, `recover_at`, `recover_speed` and `first_ms`
+for `moves set`). From the `.CHR` and the model it lays every punch and every combo link on a timeline in
+frames (60 per second): *startup* (the first field that can hit: the hit window's start, or the end of the blend into the move), *active*,
+*end* (when the attacker is out of the move), the *advantage on hit* (the victim's recoil, which lasts the move's `stun` frames, minus what
+is left of the move after the hit) and, per link, the *gap* between the two hits and how many of those frames the victim is *free* (out of
+the recoil). It also follows the hit sphere on its locators along the hit window (reach from the monster's axis, lowest and highest
+edge) and the left hand along the two get-up attack animations (242 and 243). The same measures of the disc's monsters are the
+reference (5% and 95% of each, per button; kept in `build/move_check_ref.json` until the disc's files change). Findings:
+`error` is a move that cannot work as written (never hits, replaced before its hit window, a get-up animation that is missing, a
+move that can be repeated on a victim still recoiling); `warn` is a number outside the disc's range or against a rule its monsters
+follow: a HEAVY faster than the LIGHT of the same step with as much damage, a link that leaves the victim free long enough to hit
+first, a last move that leaves the attacker open after it hits, a HEAVY combo that does not end in a knockdown, a run of hits or a
+route into a stun with no gap to hit back, a hit sphere that stays short or high, a get-up attack whose hand barely moves. The hit
+pause, the lunge of a move and the distance between the monsters are not modelled, so the frames rank and compare moves; the
+training mode measures a real fight. `python tools/move_check.py <file.CHR> --ngp <model.NGP>` prints the full table,
+`--mod <folder>` checks every monster of a mod, `--roster` prints the reference and the disc's own findings, `--all` adds the links
+between different buttons, `--json` the data; the exit code is 1 with an `error`. *3D model*: "Currently using" (the model the game loads, what
+it was made from and the source files; the skeleton and the animations are inside the `.NGP`), **Check model...** first, then
+**Import rigged model...** / **Adjust bones...**, **Export 3D model** / **Import mesh...** / **Import animations...**, **Import
+character with animations...** (below) and **Import model files...** (copies `.NGP` + `.PTR`, and optional `.TEX`/`.RTX`, to
+`files/`). *Stats & sounds*: **Extract stats** extracts the base type's `.CHR` and `.AIC` files to `files/`, where the edited ones
+become the monster's own; **Extract sounds** extracts the base type's sound bank as WAVs to `files/`, and on Build the replaced ones
+make the monster's own bank. Right click on the group: **New skin for this monster...**, **Duplicate monster...** and **Delete monster** (its
 skins stay and the log warns). On an extracted costume group (playable or boss, e.g. "MON/ASSBOSS1"), right click has **Turn into
 custom monster...**, which moves the group's PNGs to the new monster.
 
-**Mesh and animations from Blender.** A skin or a custom monster can have its own mesh and its own versions of the base type's
+**A new body: which way.** The kit takes a mesh that is already weighted; it does not paint weights. Run **Check model...** on
+the file first: it names the import that takes it and lists what would go wrong. Then:
+- *a model downloaded with its own skeleton and weights* (`.glb`, `.gltf`, `.dae`): **Import rigged model...** (a custom or a
+  skin); it keeps the model's skeleton and gives it the base type's animations;
+- *a mesh you weight yourself in Blender, on the monster's own bones*: **Export 3D model**, weight the new mesh to the named
+  bones (`L_Hand_bone1`, ...), then **Import mesh...**; on a custom monster a new body goes on through **Import character with
+  animations...**, which the kit offers;
+- *the monster's own pieces reshaped, or its animations edited*: **Export 3D model**, **Import mesh...** and **Import
+  animations...** (a skin or a custom);
+- *a skeleton and animations made from scratch*: **Import character with animations...** (a custom or a skin).
+
+**Mesh and animations from a 3D editor.** A skin or a custom monster can have its own mesh and its own versions of the base type's
 animations, on the base type's skeleton:
-1. **Export to Blender** writes the base costume as `<PREFIX><costume>.glb` (e.g. `LIZARD1.glb`) in the work folder: the skin's
+1. **Export 3D model** writes the base costume as `<PREFIX><costume>.glb` (e.g. `LIZARD1.glb`) in the work folder: the skin's
    folder, or `monsters/<id>/files/` for a custom. It holds the meshes (`obj_<address>`), every transform of the skeleton as a bone
-   (`bone<N>` for the ones the mesh is weighted to; `xf_`, `st_` and `sc_` for the others: helpers, locators, scale nodes), the
+   (`bone<N>` for the ones the mesh is weighted to, with the body part in front when the kit can tell it: `L_Hand_bone1`,
+   `R_Thigh_bone18`, `Spine1_bone11`, `Head_bone0`, `Tail3_bone24`; `xf_`, `st_` and `sc_` for the others: helpers, locators,
+   scale nodes; `loc_<id>` empties are the locators), the
    weights, the textures and every animation as an action `a<id>` (`a090` is the idle; the list is in `tools/pose.py --list`). The
-   default pose is the bind pose. It takes about a minute, and never overwrites a `.glb` that is already there.
+   default pose is the bind pose. It takes about a minute the first time for each disc costume (the export is kept in
+   `%LOCALAPPDATA%\WotM\modkit_base\`, keyed by the costume's files, and copied from there for any skin or custom of that
+   costume, also by Check model and Import rigged model), and never overwrites a `.glb` that is already there.
 2. In Blender, set the scene's frame rate to 60 fps (*Output Properties > Frame Rate*) before *File > Import > glTF 2.0*: the
    importer places the keys at time x frame rate, and 60 keeps one Blender frame per game frame. Remodel, reweight and re-UV the
    meshes, and/or edit the actions in pose mode, keeping the mesh and bone names and the armature where it is; then *File > Export >
-   glTF 2.0* (`.glb`) with the default options (they keep the vertex colors and write every action).
+   glTF 2.0* with the default options (they keep the vertex colors and write every action), as `.glb` or as `.gltf` (*glTF
+   Separate*: the `.bin` and the images stay next to it, and **Build mod** leaves the `.bin` out of the mod).
 3. **Import mesh...** takes the meshes of the edited `.glb`; **Import animations...** takes its actions (the same `.glb` or another
    one). Each one rebuilds the `.NGP` + `.PTR` next to it from the base costume plus the last `.glb` given to each of the two
    (recorded in `.blender.json` in that folder), so one does not undo the other and the files do not grow with every import; a
@@ -117,6 +273,13 @@ animations, on the base type's skeleton:
 Mesh: each primitive keeps the texture its material names (`tex<texId>`, one of the costume's); a new UV layout pairs with an edited
 PNG of the same size. Up to 3 bones per vertex (the heaviest kept). The few vertex colors brighter than 1.0 (Magmo costume 2) come
 back at 1.0. The import refuses a mesh whose object uses two palette blocks, and one whose skeleton was moved or rescaled.
+
+**Import mesh...** reshapes the pieces the costume has: each `obj_<address>` mesh follows only the bones of its piece's palette
+(most monsters are a few skinned pieces plus rigid parts on bones). A new body, weighted freely on the exported skeleton, is
+something else: a skinned mesh with another name, or a piece weighted to bones outside its palette. **Import
+mesh...** says so and offers to import the same `.glb` with **Import character with animations...** on the skeleton as exported, with its actions and its
+own images as textures (`modkit.py ... mesh import` names the `monster rig` or `skin rig` command); from then on that `.glb` is
+the monster's (or the skin's) rig.
 
 Animations: only the actions that differ from the game's are rewritten; the log lists each one (`a090: rebuilt, 161 -> 161 frames,
 1 transforms moved, 127 curves (1 new)`), and the others stay byte for byte. A transform that moved gets new curves (linear,
@@ -132,18 +295,22 @@ existing action in Blender, rename it and edit it; a bone the action does not ke
 the game's monsters loop that id; `a299_loop` and `a299_once` choose. A new animation has none of the event channels of the
 game's (hand and foot contacts: footsteps, dust, splashes). The game plays an animation only where its code or data asks for
 that id: for a custom monster, the punch table of its own `.CHR` (`files/`, above) picks the animation of each punch, and
-`python tools/chr_punch.py <file.CHR> <pos> <type> <id>` changes it (`pos` and `type` as `tools/chr_dump.py` prints them). The
+`python tools/chr_punch.py <file.CHR> <pos> <type> <id>` changes it (`pos` and `type` as `tools/chr_dump.py` prints them);
+`python tools/chr_moves.py <moves.json> <base.CHR> --ngp <model.NGP> --out <file.CHR>` writes the whole table from a move list
+(animation, speed, hit window, damage, locators, knockback and the chain of each attack type; format in the tool's help). The
 hit window of the slot is a fraction of the animation, so it follows a longer or shorter one. `WOTM_ANIMLOG=1` logs every
 animation a monster of the fight starts (`[anim] 2401 m0 fire_togera tipo 3 anim 299 (transition)`).
 
-**Own skeleton (custom monsters).** **Import rig...** (next to **Import mesh...**) takes a `.glb` with an armature of its own and
+**Own skeleton (custom monsters).** **Import character with animations...** (`modkit.py monster rig`) takes a `.glb` with an armature of its own and
 makes it the custom's body, on top of the base costume: the base type's code, shadow, reticle, collision grid and sounds stay, and
 the skeleton, the mesh, the animations and the locators are the `.glb`'s (`tools/ngprig.py`; rules in `MODELS_3D.md`, "New
-skeleton"). Any base but Congar (its code moves 8 of its bones by number). What the `.glb` holds:
+skeleton"). Any base, Congar too (its fur springs do not reach the new skeleton). What the `.glb` holds:
 - an armature (bone names and hierarchy are free) and the meshes weighted to it; up to 3 bones per vertex (the heaviest kept);
   a mesh parented to a bone without weights follows that bone;
 - actions named `a<id>` with the game's ids (`a090` is the idle; `tools/pose.py --list` on the base shows the ids, `docs/ANIM_IDS.md` what each one is). An id of the
-  base type that the `.glb` lacks gets the rest pose for the base's length, so every move still has an animation. The footsteps
+  base type that the `.glb` lacks gets the rest pose for the base's length, so every move still has an animation. A joint the
+  action does not key keeps where the animation before left it when the base's animation of that id also leaves some bones
+  still (most do; Congar's roar aim pose, 166, a static blend, leaves most of the body), as the game does with the base; otherwise it takes the rest pose. The footsteps
   and dust come from the height of the hand and foot locators; the sounds and the throw channels come from the base's animation
   with the same id. With the scene at 60 fps before the export one Blender frame is one game frame (the log warns when the keys
   are further apart than 1/60 s);
@@ -152,7 +319,7 @@ skeleton"). Any base but Congar (its code moves 8 of its bones by number). What 
   where the base has it, on the nearest bone, and the log names it;
 - a mesh named `coll*` is a collision box (not drawn); without one, a box around the rest mesh is used;
 - materials: `tex<texId>` keeps one of the base's textures; a material with an image gets a texture of its own (the PNG lands
-  in `files/` as `<file>_t<texId>.png`, editable like the others); one without an image gets a PNG of its color.
+  in `files/` as `<file>_t<texId>.png`, editable like the others); one without an image gets a PNG of its color. When a new image has see-through texels (fur cards, eyelashes), the model is drawn with the alpha test Robo-47 uses (texels under half alpha are not drawn).
 A scene made in Blender (Z up, facing -Y, meters) is turned to the game's front and scaled to the base type's height, feet on the
 ground; `modkit.py monster rig ... --front +y` (a model facing +Y), `--scale S` or `--height H` change that. A `.glb` from **Export
 to Blender** (its "WotM" root) is already in the game's axes and units, so the base type's own skeleton, edited, also goes in this
@@ -161,13 +328,75 @@ way. The import writes `.NGP`, `.PTR`, `.TEX`, `.RTX` and the new PNGs to `files
 the `.NGP` goes back to the base type's skeleton. A part that scales, appears or disappears in some action (a growing claw, a
 weapon shown only in one move) has to be a rigid mesh parented to a bone: scaling a bone does not reach the weighted meshes.
 
-**A rigged model from elsewhere.** A model that already has a skeleton (a Collada `.dae` with a skinned mesh) can take the base
-type's animations instead of new ones: export the base costume (**Export to Blender**, e.g. `LIZARD0.glb`), write a bone map
-(which model joint follows which base bone; `tools/rigmaps/biped_togera.json` covers the 3ds Max Biped, `Bip01_*`, on Togera)
-and run `python tools/retarget.py LIZARD0.glb model.dae map.json rig.glb`; then **Import rig...** with `rig.glb`. The map can
+**Check model...** (the first block of the 3D model tab; `modkit.py skin|monster mesh check <mod> <id> <model>`) reads a model before
+any import and writes nothing: a list of `OK`, `WARNING` and `ERROR` lines in the log (`tools/meshcheck.py`). It says which import
+takes the file (**Import mesh...** when every skinned mesh is named after a piece of the monster, `obj_<address>`; **Import
+character with animations...** otherwise, and always for a model that already has its own skeleton) and then runs that import into a
+scratch folder, so its refusals show up here. Every import that takes a `.glb` takes a `.gltf` the same way. A `.dae`, or a
+`.glb`/`.gltf` with a skeleton that did not come from the kit (no "WotM" root) and has none of the game's actions (`a<id>`), is a
+downloaded model, checked for **Import rigged model...**: its bones are fitted to the base's in a scratch folder (with the bone map already in the
+work folder, or the automatic one, and the facing the file states) and the result goes through the same checks, on a sample of
+the animations (`modkit.CHECK_CLIPS`: idle, death, walk, run, attacks, jump, block, climb, a flinch, plus the special's layers), so
+it takes seconds; the import makes them all. While it runs, a
+moving bar shows under the button; at the end a note next to it says OK, or how many errors and warnings (the lines are in
+Messages). Besides those, it looks at:
+- textures: each material's image, inside the `.glb` or next to it, with format and size; a missing image or one that is not PNG
+  is drawn white (a JPEG becomes PNG on import);
+- meshes: triangles only, vertices without weights, vertices on more than 3 bones (the heaviest 3 are kept), no UV under an
+  image, a mesh without a skin and no bone above it (it moves with the root and does not bend: the Armature modifier was lost,
+  for example by joining meshes);
+- place: the skinned meshes against the rest positions of the bones that move them; a mesh in other units or away from the
+  armature is an error, which the imports themselves do not catch.
+**Import mesh...** and **Import character with animations...** print the same file, texture and mesh lines before they start.
+
+**Import rigged model...** (custom monsters and skins) takes a downloaded model that already has a skeleton and weights (`.glb`,
+`.gltf` or `.dae`) and gives it the base type's animations, in one go (`modkit.py monster rigged <mod> <id> <model> [--page]
+[--turn x90,z180] [--size F]`):
+1. a page opens over the kit (from the command line, in a browser tab) with the model next to the base monster, both standing in the game's axes, already turned the
+   way the file says (up axis, front); **Turn**, **Tip** and **Roll** turn it by quarter turns until it stands and faces you
+   like the monster (the page lists only the net turn, as the fewest buttons that give it: a full circle lists nothing), then
+   **Next** (`tools/orientpage.py`; Cancel or closing the tab stops the import);
+2. **Match the bones**, in the same page: both skeletons drawn over the meshes as Blender draws bones (from the joint toward
+   its child), each bone of the model in the color of the monster's bone it follows, gray when it goes along with the bone
+   above it; pointing at a bone shows its name, and the selected ones and the monster's bones they follow keep theirs. The
+   map starts as the `<model>_rig_map.json` kept in `files/` from an earlier import, or the one made from the two skeletons
+   (`tools/automap.py`; **Automatic map** makes it again). A click on a bone (Shift adds more, a double click centers the
+   view on it; a click on a bone of the monster picks the bones that follow it) shows what it follows: **Follows** changes
+   it, and **Forward**, **Sideways** and **Around** (a slider in steps of 5 degrees and a box for any angle, -180 to 180)
+   turn it at rest about the game's axes, redrawn as the slider moves, the bones below it
+   going along (fingers into a fist, a mouth left open: the monster has no bone that moves them, so their rest is how they
+   stay). **Select the bones below** picks a whole hand; with "The same on the other side" the mirrored bone (`L`/`R`,
+   `Left`/`Right`, `_l`/`_r` in the name)
+   gets the same change. The model is redrawn at the rest the retarget will give it. The bar at the bottom plays an
+   animation of the monster on both, named by kind (walk, idle, attacks with the buttons that play them, the special...;
+   "layer" marks the ones the game adds on top of another): the list and the speed (1×, 0.5×, 0.25×), then play and pause (one icon that toggles) and a frame slider, with the frame text under them.
+   The model's comes from the same retarget as the import, so a turn set while it plays (a foot that points inward on the
+   walk) shows as soon as the model is redrawn, on the same frame; the bones move with it. A layer plays here alone, without the animation
+   it goes on in the game, and a joint that the import holds still in an animation that leaves it out moves here as the
+   retarget drives it. **OK** keeps the map as
+   `<model>_rig_map.json`, **Back** returns to the facing;
+3. the retarget writes `<model>_rig.glb` in `files/` and the rig import (**Import character with animations...**) takes it.
+The base costume's export (`<PREFIX><costume>.glb`) is made the first time and kept. The import runs as a separate process
+(`modkit.py`, or the kit's exe with `--modkit-cli`; `--embed` prints the page's address for the kit to show instead of opening
+a tab), and its lines reach the log; closing the page cancels the import. The model, its
+facing and size are kept in `.blender.json`: **Adjust bones...** (next to the button, once a model went in this way; `modkit.py
+monster rigged <mod> <id> --adjust`) opens the page again straight on **Match the bones**, with the kept map, and **OK**
+imports the same model again with the changes. The steps below are the same by hand.
+
+**A rigged model from elsewhere.** A model that already has a skeleton (a skinned mesh in a Collada `.dae`, a `.glb` or a
+`.gltf`) can take the base type's animations instead of new ones: export the base costume (**Export 3D model**, e.g.
+`LIZARD0.glb`), write a bone map (which model joint follows which base bone, the base bone by its full name, its label such as
+`L_Hand` or its `bone<N>`; `tools/rigmaps/biped_togera.json` covers the 3ds Max Biped, `Bip01_*`, on Togera) and run
+`python tools/retarget.py LIZARD0.glb model.glb map.json rig.glb`; then **Import character with animations...** with `rig.glb`. With `auto` in place
+of `map.json` the kit makes the map from the two skeletons (sides and hands/feet from the joint names, or from the shape when the names say nothing, the rest from the shape
+of the tree; `tools/automap.py`) and writes it next to `rig.glb` as `rig_map.json`, to edit and pass back. The model's up axis
+comes from the file (`--up y|z` when it lies down) and a Y-up model faces -Y once stood up (`--front +y` turns it around). The map can
 start from another one (`{"extends": "biped_togera.json", ...}`) and change only the tail, add a `mouth` locator where the
 fire comes out or close a jaw the model's bind pose leaves open (`"turn"`). Each joint keeps the tilt it has in the model's
-bind pose, so a foot that is not flat there stays tilted in every move; the Biped map lays the feet flat (`"level"`). The base's layers (looking around, flinches) keep only rotations, as the game adds them on top of the main
+bind pose, so a foot that is not flat there stays tilted in every move; the Biped map lays the feet flat (`"level"`). A joint
+turns as its base bone turns from rest, so a body shaped otherwise can read wrong in some moves (an upright torso with a short neck
+leans back and tips the head over in the climb of a forward-leaning lizard); `"clipBones"` gives those animation ids other sources
+or aims a segment along the base's (`tools/rigmaps/ste_mechagodzilla3.json`, the climb). The base's layers (looking around, flinches) keep only rotations, as the game adds them on top of the main
 animation (`MODELS_3D.md`, "New skeleton"). The game lights monsters brightly: a texture made for another game may need
 darkening to keep its look.
 The model can also bring moves of its own: `--own clips.json` replaces the base's animation with the same id (a walk, a
@@ -223,7 +452,8 @@ python tools/modkit.py skin mesh export my_mod green          # the same for a s
 - The game still loads the disc's `.TEX`/`.RTX`; the native drawing swaps the image at draw time
   (`native/wotm_texmods.hpp`). That is why the PNG can have **any resolution** (HD textures): object UVs are normalized, and
   screen quads (bar portraits, font) scale the region by the ratio between the PNG and the original texture. Keep the
-  original's aspect ratio (`check` warns).
+  original's aspect ratio: `pack` writes a PNG of another ratio stretched to it (nearest neighbour, the width kept; the work folder
+  file stays as it is) and **Replace with...** stretches it at once; `check` warns about one already in a mod.
 - It works in any folder of the mod (the file name is enough) and for every palette that uses the texture.
 - Alpha: the PNG uses the same scale as the original texture, as the export writes it. Most of the game's textures go from 0 to 0xFF (twice
   the GS opaque 0x80); in them the PNG alpha is taken raw, 255 = 0xFF, and the log says "alfa cru, 255 = 0xFF". In the ones that stop at 0x80,
@@ -270,7 +500,12 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
   `ai`: whether drawn AIs can use it (default no). `narrator`: `narrator/<nome>.mp3` spoken when the skin is confirmed in a select
   screen (empty, or the file missing: the custom's `narrator`, then the type's). `fireColor`: the colour of the fire (`"#FF7A1E"`;
   empty = the custom's `fireColor`, then the game's); see `fireColor` under "Custom monsters". `shotColor`: the colour of the
-  default shot, the same way (see `shotColor` under "Custom monsters").
+  default shot, the same way (see `shotColor` under "Custom monsters"). `logo`: a 2:1 PNG with the name drawn (like the game's
+  256x128 logos), in the skin's folder or at the mod's root, shown in the select screen and the save list in place of the
+  monster's (or the custom's) logo when the skin is chosen; the kit's skin panel sets it (*Name logo*, **Set...**: `logo.png`,
+  stretched to 2:1 if needed).
+- **HUD portrait:** the portrait texture of the skin's folder (`<prefix><base>_rtx_tNNNN.png`, NNNN the portrait's texId in the
+  base costume's `.RTX`); the kit's skin panel writes it (*HUD portrait*, **Set...**, any 2:1 image) and **Build mod** sends it.
 - A mod skin is always unlocked: it does not go through the unlock screen.
 - What goes in the folder, from the simplest to the most complete:
   - **PNGs only**: model and textures of the base costume; the PNGs replace the textures. Name as in the base costume's export
@@ -279,8 +514,9 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
   - **`.TEX` and/or `.RTX`** (any name, by extension): own textures, with the same texIds as the base (`modkit pack --inject`
     writes them this way).
   - **`.NGP` + `.PTR`** (always both): own model, with the same skeleton and animations as costume 0. A new mesh comes from
-    Blender through **Export to Blender** / **Import mesh...**, and edited animations through **Import animations...**
-    (`skin mesh export|import`, `skin anim import`; "Mesh and animations from Blender").
+    Blender through **Export 3D model** / **Import mesh...**, and edited animations through **Import animations...**
+    (`skin mesh export|import`, `skin anim import`; "Mesh and animations from a 3D editor"). A body with a skeleton of its own
+    comes through **Import rigged model...** or **Import character with animations...** (`skin rigged|rig`).
 - The game sees each skin as one more costume of the monster (`MON/SHOGUN4.*`, `SHOGUN5.*`...; numbers assigned on every boot, in
   mod/id order). Same monster and id in two mods: the last in alphabetical order wins. The log says what got in:
   `[mods] skin ultra-v/roxo ("PURPLE ULTRA V", meu_mod) = traje 4 (SHOGUN4); base 3, 2 png`.
@@ -325,7 +561,8 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
 ```
 
 - `id`: lowercase letters, digits and `_` (without it, the folder name). It is what `WOTM_MATCH` accepts (`WOTM_MATCH=goliath,3,1`).
-- `name`: what the select screen and the HUD show. The HUD has 11 letters: it uses the last word that fits, in lowercase ("goliath").
+- `name`: what the select screen and the HUD show. The HUD has 11 letters: it uses the last word that fits, in lowercase ("goliath"), or
+  the name's last word when the first one has under 5 letters ("KING GHIDORAH" -> "ghidorah").
   The custom's skins show it too (the skin's own `name` is for the select screen). The game keeps one HUD name per type, set from
   the monster the camera follows: with it on a custom, the custom's name; on a monster of the game (any costume or skin of its
   own), the disc name.
@@ -340,6 +577,17 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   monster, and `JELLY.CHR`'s sits between Jelly's legs; Togera's at 2x (Goliath) and 3x (Jelly) behaves like a regular
   monster's. `FINAL.CHR`'s already works. The port reads the camera from the `from`'s `.CHR` (from `mods/` or from the disc) and puts it on the monster on every
   POV change (log `[custom] jelly: camera do RST/LIZARD.CHR, distancias x3.00 (POV 0: ...)`).
+  `back` and `height` (`%`, 10 to 1000 and 10 to 2000) scale only the camera position on the ground (`back` behind, `height` up;
+  without `height` it follows `back`), while `scale` still scales the vectors the camera looks along. A big monster seen from behind
+  at its own height hides what is in front of it: farther and higher (`"scale": 150, "back": 190, "height": 250` for King Ghidorah),
+  the modern camera looks down at the point ~120 above the monster's feet and the enemy shows.
+  `fly` and `flyHeight` (`%`, 10 to 1000 and 10 to 2000) give a camera of its own while the monster flies (a flying base such as
+  Raptros: `StateFly` is the whole jump too, so the camera of its own starts at the first flap, glide or boost sub-state, not at
+  the jump or at a fall off a roof, and ends when it leaves the state or lands): when it starts and ends the port reloads the POV with only the camera position scaled (`fly`
+  behind, `flyHeight` up; without `flyHeight` the height follows `fly`), and the point the camera looks at keeps the ground scale.
+  The modern camera shrinks the distance when the line from the monster to the camera hits the stage (the invisible ceiling at the
+  flight limit included), so a flying monster wants a far and low camera (`"fly": 300, "flyHeight": 120`), not a high one. Log:
+  `[custom] ghidorah_ste: camera do voo (x3.00)` and `camera do chao`.
 - `narrator`: `narrator/<nome>.mp3` (or `.wav`, when there is no `.mp3`) spoken on confirmation (empty = the type's). It also serves the custom's skins that have no
   `narrator` of their own.
 - `costumeName`: the name of the custom's own costume in the select screen's costume list, next to its skins (`"GODZILLA 90s"`;
@@ -362,6 +610,59 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   `255,64,64`), through the `colorQuad` of the shot's `_cs`, the per-object vertex colour multiplier the game itself applies (so it
   also shows in the emulated GS of `ps2EntryRunner`). A pickup fired as a weapon, the special and the punch flashes keep the game's
   colours. Log: `[custom] tiro: preset 112 na cor #FFD23A`.
+- `breathFx`: the monster's own breath, drawn by the port in place of Togera's fire breath (`FireBreath`: Togera and the customs
+  based on it). The game still owns the move (range, damage, duration, sound, the hit test); only the picture changes. While the
+  `FireBreath` is on, the port emits the layers from the mouth (`Monster` +0x3E50, forward axis +0x33D0, the line the game tests)
+  and stops them where the breath's line of sight stopped (a building or a monster: the `hdLosCSTest` inside
+  `FireBreath::TestCollis`). The game's breath systems that this monster's `FireBreath` creates disappear (`hide`). Only in the
+  native drawing (not in the emulated GS of `ps2EntryRunner`). Log: `[mods] monstro ...: sopro proprio com N camadas` at load,
+  `[custom] sopro proprio de 0x... (vaga N): linha ate D` on the first breath.
+  `{"scale": 1, "hide": [8, 51, 148], "layers": [{...}, ...]}`:
+  - `aim` (degrees, default 30; 0 = off): the game aims the breath by turning the head toward the target (look-at layers 154 and
+    155), which lands Togera's breath on the target's chest; on an own skeleton the sideways turn can fall short and the breath
+    passes beside the target. With `aim`, the breath axis the game tests (+0x33D0) points at the chest (+0x3E30) of the living
+    monster nearest to it within that cone (sideways and up or down), at any distance (the drawn breath goes past the reach of the hit), and the layers follow that axis.
+  - `pitch` (degrees, + up; missing = off): before `aim`, the breath axis becomes the monster's front tilted by that much, for a
+    mouth that does not face forward in the breath pose (King Ghidorah's middle head is raised while the three beams fire).
+  - `burn` (default true): `false` keeps the hit from setting the victim on fire (`Monster::lightOnFire`), which Raptros's breath does on
+    top of its damage; the damage of the hit itself stays. In `shotFx`, the same for the shot's explosion. Log:
+    `[custom] ghidorah_ste: acerto sem fogo (burn false)`.
+  - `scale`: multiplies every layer's sizes, speeds and spawn area. `hide`: the presets that disappear when this monster's
+    `FireBreath` creates them (default `[8, 51, 148]`: Togera's breath core, cloud and sparks; Raptros's fire is `53, 149`; add `80, 81`, the hit flash and
+    sparks, when the layers bring their own hit).
+  - each layer is an emitter: `texture` (PNG in the monster's folder or at the mod root; white with alpha is the usual, tinted by
+    `color`; missing = a soft round blob), `at` (`"mouth"`, default, or `"hit"`: born where the breath hits, only while it hits
+    something), `mode` (`"sprite"`, a square facing the camera, or `"stretch"`, a streak along its velocity from where it was a
+    moment ago), `relative` (the particles move with the mouth, so the breath follows the head; default true at the mouth, false at
+    the hit), `rate` (particles per second), `once` (true: `rate` particles at once when the layer turns on), `speed` and
+    `speedRandom` (forward, ±), `radial` (outward from the spawn area's centre), `up` (world up), `life` and `size` (`[min, max]`,
+    seconds and side of the square; in a streak, its width), `spread` (half side of the spawn cube), `offset` (`[forward, side,
+    up]`: where the spawn cube sits from the mouth, in game units), `anchor` (`"hand_l"`, `"hand_r"`, `"foot_l"`, `"foot_r"`,
+    `"mouth"` or a locator id 0x802 to 0x832: the layer leaves from that locator, which the game moves with the skeleton every
+    frame, instead of the game's mouth, and `offset` adds to it; copies of the layers with another `anchor` make more mouths, like
+    King Ghidorah's three beams, whose side heads are `hand_l` and `hand_r`), `color` (`[r, g, b, a]`, 1 =
+    full), `colorPoly` (`{"r": [c0, c1, ...], ...}`: each channel multiplied by c0 + c1·t + c2·t² over the particle's age t, 0 to 1)
+    and `sizePoly` (the same for the size), `stretch` (`[grow, shrink]`: the streak grows until that fraction of its life and
+    shrinks from the second one), `additive` (default true; false = normal blend), `rotate` (random starting rotation).
+    `mode: "ribbon"` draws the layer's live particles as the points of one connected string: a streak from the layer's origin
+    (its `offset` from the mouth) to the youngest particle, then to the next one, up to the oldest (the *Godzilla: Save the Earth*
+    `RenderAsDatapoints`; King Ghidorah's lightning). Size, colour and fade of each streak are the ones of the particle that ends it.
+    `sideMul` (`[c0, c1, ...]`, over the particle's age like `sizePoly`; relative particles only) multiplies the sideways velocity
+    (side and up of the mouth), so a particle thrown out to the side can come back; `radialSide` (default false) keeps a `radial`
+    thrown in a random direction (no spawn area) in the sideways plane, with no forward component. `radial` is measured from the
+    centre of the spawn area, which is `offset`.
+  - The units are the game's (Togera's breath reaches 800). `tools/ste/ste_fx.py` builds the layers from a *Godzilla: Save the
+    Earth* effect (`TOOLS.md`); the `Godzilla 2000` mod carries the Godzilla 2000 atomic breath made that way.
+- `shotFx`: the monster's own default shot (the ranged attack: square with no opponent in reach, `Monster` +0x6878), drawn by the
+  port. The game still owns the shot (speed, aim, damage, sound). The port follows each shot of this monster through
+  `Weapons::m_weapons` (the `_cs` position, the direction from `m_prevPos`) while it flies, and hides the game's model of the shot
+  (`hideBody`, default true: the shot's `_cs` stops being drawn) and the effects its explosion creates (`hide`, default
+  `[29, 36, 80, 81]`: Togera's white flash, flash, hit and sparks). Same format as `breathFx`, with `at`: `"shot"` (default: born
+  on the shot while it flies; `relative` true makes the particles move with it, false leaves a trail), `"impact"` (where
+  `Weapon::DetonateWeapon` exploded it) or `"launch"` (where it first showed up); a layer at `"impact"` or `"launch"` without `once`
+  emits for `duration` seconds (default 0.2). Only in the native drawing. Log: `[mods] monstro ...: tiro proprio com N camadas`
+  at load, `[custom] tiro proprio de 0x...: vaga N, tipo T, modelo escondido` on the first shot. `ste_fx.py <iso> shot <bundle>
+  <edf> <pasta> --impact <edf,...> --launch <edf>` builds the layers; the `Godzilla 2000` mod carries the Godzilla 2000 fireball.
 - `logo`: a 2:1 PNG with the name drawn (in the monster's folder or at the mod root; the game's are 256 × 128, 512 × 256 keeps it
   sharp in a large window), shown where the game shows its monsters' logos: under the model in the select screen and above the
   stage picture in the save list. Without it, the name in text (the save list never falls back to the base type's logo).
@@ -395,6 +696,13 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   explosion), 7 the fire breath (a loop while the special lasts), 10 to 12 the three victories, 13 taunt, 14 and 15 the other two
   deaths, 0 crowd control, 17 entering counter block.
 - `kind`: the port's own rules for the monster (`wotm_custom.inc`). Only `"mecha"` for now (below); empty = the type's.
+- `crowd`: another monster's crowd control (`"crowd": "robo-47"`). The port swaps the particle the state creates (only between
+  types that create a single one: Robo-47, Togera and the types 9 and 11) and draws it in the monster's `fireColor`, when it has one,
+  saturated (Robo-47's orange spirals are dense and additive: a light colour would add up to white). The model of the wave is copied by the rig import (or
+  `python tools/ngpgraft.py <files dir> --crowd robo-47`, the only source it knows) over the base's own, under the id the game
+  looks it up by (type + 3). The numbers are the key 0xFE1 of the `.CHR` and the sound is a sound of the type's bank, both in the
+  custom's own files; the body animations are 163 to 165, and the state advances by their length (164 lasts 60 frames on
+  Robo-47). Log: `[custom] mechagodzilla3_ste: crowd control com o preset 134 (no lugar do 132)`.
 - `special`: another monster's special attack, by its in-game name like `base` (`"special": "congar"`); empty = the base type's. Every
   `Monster` carries the states of all the specials; `Monster::initDynamics` points the monster at its type's one (+0x7980) and the
   port, right after it, points it at the one asked for and runs its `init`, so the buttons, the CPU and the training mode use it. The
@@ -407,7 +715,7 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   Preytor's bugs, Magmo's lava rocks, Agamo's head, Zorgulon's disc, Goliath's cannon shells): on another body they do not start, hold
   the monster in the windup or crash the game, so the port keeps the base's special and logs why. Log: `[custom] fire_togera: especial
   do congar`. In the kit window: **Special** in the monster's group.
-  **Robo-47's homing missile** works on a custom with its own skeleton (`files` from **Import rig...**): the rig import copies the
+  **Robo-47's homing missile** works on a custom with its own skeleton (`files` from **Import character with animations...**): the rig import copies the
   missile (weapon model 4005) and the shock dome (`SpecFxAnim` 0x11FF, with its 3 animations) from the disc's `MON/ROBOT0.NGP` into
   the custom's `.NGP` (`tools/ngpgraft.py`; by hand: `python tools/ngpgraft.py <files folder> robo-47`), under ids the game ignores (model + 0x100, `SpecFxAnim` + 0x80) so it does not clash with
   a Robo-47 in the same fight. The port registers the copied dome for that monster, gives it to `SpecFxAnim::isInstanceAvailable` and
@@ -437,6 +745,11 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
 - `landOnTouch`: `true` = the jump's landing layer (animation 35) only comes in when the feet touch the ground. Without it the
   game puts it on near the ground, still in the air, held on its first frame (a pose bracing for the landing). Log:
   `[custom] cj: pouso no toque`.
+- `getupLocator`: the limb the get-up attack tests its hit on: a locator name (`hand_l`, `hand_r`, `foot_l`, `foot_r`, `mouth`,
+  `head`, `tail_mid`, `tail_tip`, `shoulder`) or id, or `[face down, face up]` for one per side. The game tests the left hand in
+  both (the locator is hard-coded in the `StateGetupAttack` constructor; animations 242 and 243), so a monster that gets up kicking or
+  with its tail names the limb here. `tools/move_check.py` measures the same limb and, when the tested limb barely moves while
+  another one sweeps like an attack, says which one to name.
 - `rootTurn`: `{"<animation id>": [degrees, ...]}`, how far the character turns during an animation of its own, one entry per frame of
   the clip (accumulated from the first frame, positive towards +x like the game's heading). A model from another game that spins
   its whole body in a move (Godzilla's tail spin) leaves the game turning only the pose: the clip is made without that turn
@@ -451,7 +764,8 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   (`Ai::updateAssBoss`) needs the points of his stage, and as a CPU (`WOTM_MATCH=3,goliath,1`) he loads but does not show up in the fight.
 - **On the select screen** (screens 3, 6, 7, 18 and 19 and the 3 and 4 player one; in elimination only customs with a playable base,
   which take the base monster's place in dialog 8): the CUSTOM slot of the monster bar. X opens the list of customs inside the
-  player's box (name, mod, how many skins; in a CPU box, "PLAYERS ONLY" on the ones without `"ai"`): up and down scroll, X picks, triangle
+  player's box (the portrait, name, mod, how many skins; the portrait is the normal face of `"portrait"`, read by a thread when the
+  select screen opens, or without one the base type's bar portrait, or the initial for a boss type; in a CPU box, "PLAYERS ONLY" on the ones without `"ai"`): up and down scroll, X picks, triangle
   closes. In the adventure (1 to 4 players) X does not pick a boss-type custom (Goliath, Jelly, Cerebulon and the Mecha, Jelly-based):
   its stages' bosses are of those types (`customAllowed`). Once picked, the box shows the monster like the game's ones: up and down change costume (the `costume` of `monster.json` and the
   custom's skins, in gold), X confirms, triangle goes back to the closed slot. With the list open, left and right do not leave the
@@ -462,7 +776,13 @@ type (another prefix in `MON/`) does not exist yet. The first one is Goliath Pri
   Goliath in costume 1 and with Togera's camera at 200%, Jelly with Togera's at 300%) and, without `--no-textures`, writes `"files": true` and
   exports the costume's textures to `mods/_work/<mod>/monsters/<id>/files/`; `pack` takes the edited ones to the monster's `files/` folder,
   where they become its own costume (PNGs alone are enough: what the folder does not bring comes from `costume`). `monster portrait` copies the
-  portrait and finds the `portraitTex` (the last 128 × 64 texture of the costume's `.RTX`); `monster model` puts its own `.NGP` + `.PTR` in
+  portrait and finds the `portraitTex` (the last 128 × 64 texture of the costume's `.RTX`, its own files' first). Jelly and Final
+  have no HUD portrait in the game (their type + 7 and + 8 attachment pieces, which `Monster::addAttachment` hands to the HUD's
+  switch through `Monster+0x6860`/`+0x6864`, have no texture; `FINAL0` carries them under Jelly's ids, so a disc Cerebulon in the
+  fight greys a Jelly's portrait out): for a custom on those types, `monster portrait` (and **Set...**) first gives it one in its own
+  files, made from the disc costume when it has none (`files` goes on): `tools/ngpgraft.py --portrait` copies Togera's two pieces
+  under the custom's ids, in the place of its own, and a 128 × 64 picture with its palette to the end of its `.RTX`, under a texId
+  after its `.TEX`'s, which the PNG then replaces; `monster model` puts its own `.NGP` + `.PTR` in
   `files/`; `monster stats` extracts the base type's `.CHR` and `.AIC` files to the work folder's `monsters/<id>/files/` (`pack` takes the
   edited ones; `python tools/chr_dump.py` lists the punch table); `monster sounds` extracts the base type's bank as
   `<bank>_sNNN.wav` to the same folder, and `pack` builds the monster's `.BNK` in `files/` from the disc bank with the replaced WAVs
@@ -515,9 +835,9 @@ fight in Midtown Park with camera, sound and name. Picture: `docs/screenshots/20
 
 ### Mecha (the `mods/Mecha/` mod, only the `monster.json` in the repo)
 The robot of the final boss's first phase, assembled as a Jelly-based monster (`"base": "jelly"`, `"files": true`, `"kind": "mecha"`,
-Togera's camera at 3.5x, `"ai": true`, `cerebulon` narrator). The model files are the game's and do not go into the repo: each person
-generates them from their own disc with `python tools/mechamon.py mods/Mecha/monsters/mecha/files` (writes `MECHA.NGP`, `.PTR`, `.TEX`, `.RTX`;
-all four are in `.gitignore`).
+Togera's camera at 3.5x, `"ai": true`, `cerebulon` narrator). The model files in `files/` come from
+`python tools/mechamon.py mods/Mecha/monsters/mecha/files` (writes `MECHA.NGP`, `.PTR`, `.TEX`, `.RTX` from the disc) plus the HUD portrait
+the kit added (`tools/ngpgraft.py --portrait`, `portrait.png`, `portraitTex` 19); running `mechamon.py` again drops the portrait.
 - **What `mechamon.py` does:** `MON/JELLY0` is the template (shadow, reticle, `COLL_GRID`), and root 0 points to the
   Mecha instance copied from `LVL/CAPITOL.NGP`. The main instance becomes type 0x1C0, the shield 0x1D8 and the beam 0x1D9. The
   laser emitter (0x27AA) becomes locator 0x80B, and claw tips become 0x802/0x803/0x808. The animations are renumbered to

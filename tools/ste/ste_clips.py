@@ -5,7 +5,8 @@ movimentos que o STE deu a ele, no lugar dos do Togera.
 
 Cada clipe e `a<id>` (id de animacao do WotM, docs/ANIM_IDS.md), 60 quadros por segundo, com o mundo de cada junta na cena do
 .dae que `export_dae.py` grava (mesmos eixos, mesmas unidades, mesmos nomes de junta). `ID_MAP` diz que animacao do STE vira
-cada id; o ciclo (andar, correr, idle) amostra [0, 1) para o laco fechar sem repetir o quadro.
+cada id; o ciclo (andar, correr, idle) amostra [0, 1) para o laco fechar sem repetir o quadro. Outro monstro (Godzilla90s.cmp):
+o `PROFILES` dele troca o que muda.
 """
 import json
 import math
@@ -23,11 +24,23 @@ FPS = 60.0
 
 LAID_UP = {'turn': [90, 0, 0], 'shift': [0, 62.3, 15.1]}        # de costas (80, 86)
 LAID_DOWN = {'turn': [-90, 0, 0], 'shift': [0, -63.3, 17.5]}    # de bruços (81, 85)
+# Raptros (base que voa), medido do mesmo jeito: desvio medio 2,6 (de costas) e 1,5 (de bruços) em 74 ossos
+LAID_UP_RAPTROS = {'turn': [90, 0, 0], 'shift': [0, 34.4, 6.8]}
+LAID_DOWN_RAPTROS = {'turn': [-90, 0, 0], 'shift': [0, -30.9, 15.8]}
+
+NAT = {'settle': True, 'maxtravel': 40.0}   # golpe inteiro: sem a deriva da raiz, avanco ate 40 unidades
 
 # id do WotM -> (nome da animacao no STE, ciclo?, duracao em s ou None = a do STE[, opcoes]). So entra o que foi conferido olhando.
-# Opcoes: 'laid' (retarget --own), 'still' (2 quadros iguais, o 1o do clipe), 'settle' (tira a deriva da raiz de um clipe unico).
+# Opcoes: 'laid' (retarget --own), 'still' (2 quadros iguais, o 1o do clipe), 'settle' (tira a deriva da raiz de um clipe unico),
+# 'face' (o clipe termina com a frente da pose parada: {'from': u} desvira de u ate o fim, 'dir': +1/-1 fecha a volta nesse
+# sentido, 'ease': 'out' desvira rapido no comeco, 'in': u desfaz ate u o giro com que o clipe do STE comeca), 'turn' (o giro
+# sai do clipe e vai para o rootTurn do jogo), 'knots' (a deformacao do tempo dada a mao; vence a que o 'strike' acharia),
+# 'land' ({'from': u, 'to': u}: o golpe do STE termina voando; entre os dois instantes a pose volta a do parado, com os pes no chao),
+# 'maxtravel' (o maior afastamento da raiz em relacao ao comeco, em unidades; o resto do avanco do STE sai).
 ID_MAP = {
     90: ('NORMAL_IDLE', True, None),
+    95: ('NORMAL_IDLE', True, None),   # idle com pouca vida: o STE nao tem; o do Togera retargetado deixa os pes no ar
+    96: ('NORMAL_IDLE', True, None),   # idle com o especial cheio (o do treino): o do Togera solta poeira do pe esquerdo
     1: ('WALK', True, None),
     2: ('RUN', True, None),
     92: ('TAUNT', False, None),
@@ -53,7 +66,7 @@ ID_MAP = {
     85: ('KOED_FACEDOWN_IDLE', False, None, {'laid': LAID_DOWN, 'still': True}),   # pouso, 2 quadros (o jogo estica a 60)
     86: ('KOED_FACEUP_IDLE', False, None, {'laid': LAID_UP, 'still': True}),
     87: ('KOED_FACEDOWN_GETUP', False, None, {'settle': True}),        # levantar de bruços (o jogo estica a 60 campos)
-    88: ('KOED_FACEUP_GETUP_ATTACK', False, None, {'settle': True}),   # de costas: so esta comeca na pose deitada (o rolar nao encadeia)
+    88: ('KOED_FACEUP_GETUP_ATTACK', False, None, {'settle': True, 'face': {'from': 0.6}}),   # de costas: so esta comeca na pose deitada (o rolar nao encadeia)
     120: ('SLUMP', False, None),            # morte em pe: cai de frente e termina na pose de KOED_FACEDOWN_IDLE
     # pulo: o STE tem um unico JUMP_UP com o arco inteiro; o WotM divide em fases (StateJump) e a altura vem da fisica, entao cada
     # fase e um trecho do JUMP_UP (u = fracao da animacao) e a subida da raiz encolhe para ~0,43 (o Togera embute +40 de altura).
@@ -72,16 +85,15 @@ ID_MAP = {
     54: ('1HAND_THROW', False, 0.4, {'settle': True, 'knots': [(0, 0), (0.50, 0.50), (1, 1)]}),                # dardo (solta em 50%)
     55: ('THROW_2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),                # jogar com 2 maos no alvo (35-38%)
     56: ('THROW_2HAND_OBJECT', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),   # jogar com 2 maos para a frente
-    # mais golpes e movimento: 13 e a mao esquerda do combo (slot 2.5 do .CHR); andar e correr de costas = o ciclo ao contrario;
+    # movimento: andar e correr de costas = o ciclo ao contrario;
     # o pisao acerta em 50% (StateStompAttack) e o STOMP tem os dois pes no chao em ~46%; os levantares atacando e a morte
     # deitada comecam na pose deitada do levantar (87/88), sem `laid` (o jogo nao inclina o monstro nesses).
-    13: ('JAB_L', False, 0.4, {'turn': True, 'strike': {'eff': 'hand_l', 'win': (0.55, 0.99)}}),
     7: ('WALK', True, None, {'reverse': True}),
     8: ('RUN', True, None, {'reverse': True}),
     240: ('STOMP', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.5, 0.46), (1, 1)]}),
     241: ('STOMP', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.5, 0.46), (1, 1)]}),
-    242: ('KOED_FACEDOWN_GETUP_ATTACK', False, 50 / 60.0, {'settle': True}),
-    243: ('KOED_FACEUP_GETUP_ATTACK', False, 50 / 60.0, {'settle': True}),
+    242: ('KOED_FACEDOWN_GETUP_ATTACK', False, 50 / 60.0, {'settle': True, 'face': {'from': 0.6}}),
+    243: ('KOED_FACEUP_GETUP_ATTACK', False, 50 / 60.0, {'settle': True, 'face': {'from': 0.6}}),
     121: ('KNOCKDOWN_FACEDOWN_FINISH', False, 2.0, {'knots': [(0, 0), (0.4, 1), (1, 1)]}),   # morte deitada de bruços: estrebucha e fica
     122: ('KNOCKDOWN_FACEUP_FINISH', False, 2.0, {'knots': [(0, 0), (0.3, 1), (1, 1)]}),
     # agarrar (StateGrapple: pega a vitima entre 50% e 60% do alcance; StateGrappleOHAttack: o golpe acerta em 50%): o LIFT
@@ -94,19 +106,206 @@ ID_MAP = {
     174: ('LIFTED', True, None),             # vitima: segurada no ar pelo agressor
     172: ('LIFTING_OBJECT', True, None),     # parado segurando objeto grande ou monstro
     173: ('WALK_LIFTING_OBJECT', True, None),   # andar/correr carregando
-    # golpes: cada slot do Togera (.CHR, `tools/chr_dump.py disc/RST/LIZARD.CHR`) acerta com um localizador (0x803 mao D, 0x80B
-    # boca, 0x818 a frente da cabeca, 0x816/0x817 meio e ponta da cauda) numa janela fixa da animacao; o golpe do STE com a mesma
-    # parte do corpo entra no comprimento do slot, com o golpe dentro da janela (strike: eff = parte, win = janela do slot).
-    10: ('JAB_R', False, 0.4, {'turn': True, 'strike': {'eff': 'hand_r', 'win': (0.55, 0.99)}}),            # soco rapido
-    22: ('UPPERCUT', False, 40 / 60.0, {'turn': True, 'strike': {'eff': 'hand_r', 'win': (0.47, 0.85)}}),   # soco que lanca
-    17: ('HMMR_FIN', False, 0.4, {'turn': True, 'strike': {'eff': 'hand_r', 'win': (0.60, 0.99)}}),         # pancada de mao e ombro
-    16: ('COMBO_BITE', False, 40 / 60.0, {'turn': True, 'strike': {'eff': 'head', 'win': (0.44, 0.74), 'mode': 'abs'}}),   # mordida que atordoa
-    18: ('COMBO_BITE', False, 0.4, {'turn': True, 'strike': {'eff': 'head', 'win': (0.25, 0.85), 'mode': 'abs'}}),         # mordida
-    19: ('COMBO_BITE', False, 0.4, {'turn': True, 'strike': {'eff': 'head', 'win': (0.50, 0.99), 'mode': 'abs'}}),         # mordida
-    15: ('HEADBUTT', False, 80 / 60.0, {'turn': True, 'strike': {'eff': 'head', 'win': (0.20, 0.59), 'mode': 'abs'}}),     # cabecada
-    12: ('TAIL_FULL_SPIN', False, 70 / 60.0, {'turn': True, 'strike': {'eff': 'tail', 'win': (0.25, 0.48)}}),   # cauda forte (lanca)
-    21: ('TAIL_SNAP', False, 50 / 60.0, {'turn': True, 'strike': {'eff': 'tail', 'win': (0.22, 0.49)}}),    # cauda leve
-    20: ('TAIL_REVERSAL', False, 50 / 60.0, {'turn': True, 'strike': {'eff': 'tail', 'win': (0.01, 0.49)}}),   # cauda, acerta desde o comeco
+    # golpes: a animacao inteira do STE, no ritmo dele (o .CHR proprio do mod da a velocidade, a janela do acerto e o resto;
+    # mods/_godzilla2000_ste_src/moves.json e tools/chr_moves.py); sem a deriva da raiz, com o avanco limitado e terminando de frente.
+    # A janela de acerto do STE (tools/ste/ste_moves.py) vai no comentario: o 'face' desvira depois dela. Fora: TAIL_REVERSAL e
+    # TAIL_SLAM acertam atras (a ponta da cauda nao passa pela frente; no STE sao golpes de costas para o oponente) e a
+    # TAILSWEEP, lenta demais.
+    10: ('JAB_R', False, None, dict(NAT, face={'from': 0.41})),              # Jab_right, 7-41%
+    11: ('JAB_L', False, None, dict(NAT, face={'from': 0.34})),              # Jab_left, 7-34%
+    13: ('KICK3', False, None, dict(NAT, face={'from': 0.30})),              # Kick, 13-30%
+    14: ('KICK', False, None, dict(NAT, face={'from': 0.31})),               # Kick2, 14-31%
+    17: ('HMMR_FIN', False, None, dict(NAT, face={'from': 0.49})),           # Hammer, 33-49%
+    15: ('OVERHAND', False, None, dict(NAT, face={'from': 0.50})),           # Overhand, 31-50%
+    # Double Swipe: tres acertos no STE (13-21%, 28-36%, 61-72%) e o jogo so acerta uma vez por golpe: tres trechos encadeados
+    # (16, 20, 23), cada um com o seu acerto; o trecho seguinte comeca na pose em que o anterior termina.
+    16: ('DOUBLE_SWIPE_HOOK2', False, 2.2 * 0.25, dict(NAT, knots=[(0, 0), (1, 0.25)])),
+    20: ('DOUBLE_SWIPE_HOOK2', False, 2.2 * 0.25, dict(NAT, knots=[(0, 0.25), (1, 0.50)])),
+    23: ('DOUBLE_SWIPE_HOOK2', False, 2.2 * 0.50, dict(NAT, knots=[(0, 0.50), (1, 1.0)])),
+    18: ('KICK_2FT', False, None, dict(NAT, face={'from': 0.48})),           # Double Kick, 39-48%
+    21: ('TAIL_SNAP', False, None, dict(NAT, face={'from': 0.25})),          # Tail_snap, 12-25%
+    19: ('COMBO_BITE', False, None, dict(NAT, face={'in': 0.30, 'from': 0.43})),   # Combo_Bite, 30-43%
+    12: ('TAIL_FULL_SPIN', False, None, dict(NAT, face={'from': 0.62, 'dir': 1, 'ease': 'out'})),   # Tail_Full_Spin, 34-62%
+    24: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.37})),      # Tail_uppercut, 26-37%
+    22: ('UPPERCUT', False, None, dict(NAT, face={'from': 0.39})),           # Uppercut, 29-39%
+}
+
+# Outros monstros do STE sobre o mesmo corpo do Togera: o que muda no ID_MAP (o do Godzilla 2000), pelo nome do bundle
+# (Godzilla90s.cmp). None = o id fica com a animacao do Togera retargetada. As animacoes que so mudam de nome ou de ritmo
+# entram aqui; as do mesmo nome e mesmo movimento vem do ID_MAP.
+PROFILES = {
+    'Godzilla90s': {
+        92: ('TAUNT_02', False, None),
+        160: ('ATOMICBREATH_CHARGE', False, 1.2),
+        77: ('BLOCKHIT_F_HIGH_STAND', False, None),      # nao tem BLOCK_HEAVY_*: o bloqueio comum (empurra para tras)
+        87: ('KOED_FACEDOWN_GETUP_FAST', False, None, {'settle': True}),   # comeca na pose de KOED_FACEDOWN_IDLE (desvio 4)
+        56: ('THROW_OBJECT', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        172: ('LIFTING_IDLE_OBJECT', True, None),
+        # DROP de 3,17 s (o do 2000 tem 2,0): a mao bate no chao em ~15% (no 2000, 18%); o resto e o mesmo 1,0 s do 2000
+        177: ('DROP', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.5, 0.15), (1, 0.32)]}),
+        186: ('DROP', False, 1.0, {'settle': True, 'knots': [(0, 0), (0.5, 0.15), (1, 0.32)]}),
+        # golpes (mods/_godzilla90s_ste_src/moves.json): janela de acerto do STE no comentario
+        10: ('JAB_R', False, None, dict(NAT, face={'from': 0.41})),              # Jab_right, 7-41%
+        11: ('JAB_L', False, None, dict(NAT, face={'from': 0.25})),              # Jab_left, 16-25%
+        13: ('KICK2', False, None, dict(NAT, face={'from': 0.31})),              # Kick, 14-31%
+        14: ('KICK', False, None, dict(NAT, face={'from': 0.31})),               # Kick2, 14-31%
+        17: ('HMMR_FIN', False, None, dict(NAT, face={'from': 0.49})),           # Hammer, 33-49%
+        15: ('HOOK', False, None, dict(NAT, face={'from': 0.59})),               # Hook (cima + soco), 47-59%
+        16: ('DBLE_HMMR_FIN', False, None, dict(NAT, face={'from': 0.36})),      # Double Hammer (para longe + soco), 29-36%
+        18: ('KICK_2FT', False, None, dict(NAT, face={'from': 0.48})),           # Double Kick, 39-48%
+        19: ('COMBO_CROSS', False, None, dict(NAT, face={'in': 0.30, 'from': 0.43})),   # Combo Crossover Claw, 30-43%
+        20: None,
+        23: None,
+        21: ('TAIL_SNAP', False, None, dict(NAT, face={'from': 0.31})),          # Tail_snap, 12-31%
+        # Tail_Overhead: sem evento de ataque no STE (cauda ligada 37-75%); a ponta passa na frente, baixa, em 46-60%. O corpo
+        # gira 152 graus: fecha a volta no sentido do giro, como o TAIL_FULL_SPIN do 2000
+        12: ('TAILWHIP', False, None, dict(NAT, face={'from': 0.62, 'dir': 1, 'ease': 'out'})),
+        24: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.37})),      # Tail_uppercut, 26-37%
+        22: ('UPPERCUT', False, None, dict(NAT, face={'from': 0.34})),           # Uppercut, 25-34%
+    },
+    # Mechagodzilla 3 (Kiryu): o mesmo corpo de Biped, sem GRAB/STOMP/THROW_2HAND (ficam com o Togera retargetado).
+    'MechaGodzilla3': {
+        130: ('VICTORY_1', False, None),
+        120: ('SLUMP_FORWARD', False, None),
+        49: ('CATCH_1HAND_OOF', False, 0.5, {'settle': True}),
+        42: ('LIFT_2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.87, 0.42), (1, 0.60)]}),
+        55: ('THROW_OBJECT', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        56: ('THROW_OBJECT', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        172: ('LIFTING_IDLE', True, None),
+        170: None,
+        185: None,
+        240: None,
+        241: None,
+        177: ('DROP', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.5, 0.15), (1, 0.32)]}),
+        186: ('DROP', False, 1.0, {'settle': True, 'knots': [(0, 0), (0.5, 0.15), (1, 0.32)]}),
+        # especial (Absolute Zero Cannon): a PLASMA_CANNON do STE levanta o braco em ~0-30% (preparo) e fica na pose do disparo
+        # (35-80%, quase parada) enquanto o raio sai
+        160: ('PLASMA_CANNON', False, 1.0, {'segs': [(0.0, 0.30, 1.0)]}),
+        161: ('PLASMA_CANNON', True, 1.2, {'segs': [(0.35, 0.80, 1.0)], 'pingpong': True}),
+        # crowd control com os numeros do Robo-47 (monster.json "crowd"): o ROAR agacha, abre os bracos (a onda sai em 5% do 164) e recolhe;
+        # 60 quadros no 164, como o dele
+        163: ('ROAR', False, 0.5, {'segs': [(0.0, 0.17, 1.0)]}),
+        164: ('ROAR', False, 1.0, {'segs': [(0.17, 0.58, 1.0)]}),
+        165: ('ROAR', False, 0.5, {'segs': [(0.58, 1.0, 1.0)]}),
+        # golpes (mods/_mechagodzilla3_ste_src/moves.json): janela de acerto do STE no comentario
+        10: ('JAB_RIGHT', False, None, dict(NAT, face={'from': 0.32})),            # Jab_right, 16-32%
+        11: ('JAB_LEFT', False, None, dict(NAT, face={'from': 0.34})),             # Jab_left, 16-34%
+        12: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.44})),        # Tail Uppercut (Up B), 30-44%
+        13: ('QUICK_LOW_KICK', False, None, dict(NAT, face={'from': 0.50})),       # Kick1, 34-50%
+        14: ('QUICK_HIGH_KICK', False, None, dict(NAT, face={'from': 0.41})),      # Kick2, 26-41%
+        15: ('OVERHAND', False, None, dict(NAT, face={'from': 0.51})),             # Overhand (Left A), 39-51%
+        16: ('DOUBLE_HAMMERFIST', False, None, dict(NAT, face={'from': 0.35})),    # Double Hammerfist (Right A), 29-35%
+        17: ('ROUNDHOUSE', False, None, dict(NAT, face={'from': 0.62})),           # Roundhouse (Right X), 51-62%
+        18: ('DOUBLE_KICK', False, None, dict(NAT, face={'from': 0.47})),          # Double Kick (Left X), 37-47%
+        19: ('LUNGEBITE', False, None, dict(NAT, face={'from': 0.54})),            # Bite (combo finisher), 38-54%
+        20: ('PUNCH_RIGHT', False, None, dict(NAT, face={'from': 0.41})),          # Punch2, 22-41%
+        21: ('TAIL_STAB', False, None, dict(NAT, face={'from': 0.36})),            # Tail Stab, 11-36%
+        22: ('UPPERCUT', False, None, dict(NAT, face={'from': 0.46})),             # Uppercut (Down A), 40-46%
+        23: ('SPIN_PUNCH', False, None, dict(NAT, face={'from': 0.72})),           # Spin Punch (Up A), 24-44% e 52-72%
+        24: ('TAILSTAB_STRONG', False, None, dict(NAT, face={'from': 0.37})),      # Tail Stab Strong (Left B), 29-37%
+        25: ('KICK_SWEEP', False, None, dict(NAT, face={'from': 0.63})),           # Sweep Kick (Down X), 23-63%
+    },
+    # King Ghidorah, sobre o Raptros (voa): o caido e o do Raptros (LAID_*_RAPTROS); sem bracos, pega e joga com as bocas. Os ids
+    # que o STE nao tem (o planar 110/111, o agarrar, o pisao) ficam com o Raptros retargetado. O bater de asas (113/114) e o
+    # HOVER_IDLE do STE: a batida do Raptros fecha as duas asas uma sobre a outra no alto (as pontas chegam a ~11 unidades) e as asas
+    # grandes do Ghidorah se atravessam; a do STE mantem as asas separadas. O ciclo dura 80 quadros (1,33 s), o do 113/114 do Raptros:
+    # o StateFly espera a batida (anim 113/114) acabar para o impulso seguinte, entao um ciclo mais longo deixa o voo mais lento.
+    'Ghidorah': {
+        113: ('HOVER_IDLE', True, 1.33),
+        114: ('HOVER_IDLE', True, 1.33),
+        130: ('ROAR', False, None),
+        71: ('BLOCKHIT_F_STAND', False, None),
+        77: ('BLOCKHIT_F_STAND', False, None),
+        80: ('KOED_FACEUP_IDLE', False, None, {'laid': LAID_UP_RAPTROS}),
+        81: ('KOED_FACEDOWN_IDLE', False, None, {'laid': LAID_DOWN_RAPTROS}),
+        85: ('KOED_FACEDOWN_IDLE', False, None, {'laid': LAID_DOWN_RAPTROS, 'still': True}),
+        86: ('KOED_FACEUP_IDLE', False, None, {'laid': LAID_UP_RAPTROS, 'still': True}),
+        120: ('KOED_SLUMP', False, None),
+        52: ('THROW_1HAND', False, 1.0, {'settle': True, 'knots': [(0, 0), (0.45, 0.50), (1, 1)]}),
+        54: ('THROW_1HAND', False, 0.4, {'settle': True, 'knots': [(0, 0), (0.50, 0.50), (1, 1)]}),
+        55: ('THROW_OBJECT', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        56: ('THROW_OBJECT', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        172: ('LIFTING_IDLE_OBJECT', True, None),
+        # agarrar: o STE nao tem GRAB; o comeco do LIFT2HAND estica as tres cabecas para a frente (42%), a pose em que o LIFT (171) comeca
+        170: ('LIFT2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.46)]}),
+        185: ('LIFT2HAND', False, 20 / 60.0, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.55)]}),
+        240: None, 241: None,
+        # especial (Gravity Beams): o preparo e a carga do STE; no disparo as tres cabecas ficam paradas o clipe todo (so a cauda
+        # mexe), entao ele inteiro vira o laco; o fim e o ultimo trecho dele, e o jogo mistura para o idle
+        160: ('ELECTRIC_BLAST_CHARGE', False, 1.2),
+        161: ('TRIPLE_ENERGY_BEAM', True, None),
+        162: ('TRIPLE_ENERGY_BEAM', False, 0.4, {'segs': [(0.75, 1.0, 1.0)]}),
+        # golpes (mods/_kingghidorah_ste_src/moves.json): janela de acerto do STE no comentario. A ponta da cauda passa na frente
+        # dentro da janela nos quatro de cauda (tailtip: TAIL_SNAP_02 -6 graus em 40%, TAIL_SNAP +22 em 40%, TAIL_UPPERCUT +1
+        # em 50%, TAIL_SWEEP de -62 a +53 em 40-50%)
+        10: ('JAB_RIGHT', False, None, dict(NAT, face={'from': 0.29})),          # Jab_right (cabeca D), 10-29%
+        11: ('JAB_LEFT', False, None, dict(NAT, face={'from': 0.25})),           # Jab_left (cabeca E), 14-25%
+        12: ('JAB_CENTER', False, None, dict(NAT, face={'from': 0.28})),         # Jab_center (cabeca do meio), 6-28%
+        13: ('KICK', False, None, dict(NAT, face={'from': 0.43})),               # Kick1, 30-43%
+        14: ('EARS_BOX', False, None, dict(NAT, face={'from': 0.34})),           # A combo finisher (Ears Box), 25-34%
+        15: ('TAIL_SNAP_02', False, None, dict(NAT, face={'from': 0.41})),       # Tail_Whip_1, 24-41%
+        16: ('TAIL_SNAP', False, None, dict(NAT, face={'from': 0.30})),          # Tail_Whip_2, 18-30%
+        17: ('PUNCH_LEFT', False, None, dict(NAT, face={'from': 0.44})),         # Punch_left, 32-44%
+        18: ('THUNDERHEAD', False, None, dict(NAT, face={'from': 0.35})),        # Woodsplitter (Right A), 23-35%
+        19: ('LUNGING_KICK', False, None, dict(NAT, face={'from': 0.43})),       # Lunging Kick (Right X), 31-43%
+        20: ('LUNGE_SMASH', False, None, dict(NAT, face={'from': 0.45})),        # Lunge Smash (Left A), 34-45%
+        21: ('DOUBLEKICK', False, None, dict(NAT, face={'from': 0.37})),         # Double Kick (Left X), 25-37%
+        22: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.51})),      # Tail Uppercut (Right B), 37-51%
+        23: ('OVERHEAD_KICK', False, None, dict(NAT, face={'from': 0.60})),      # Overhead Kick (Up X), 50-60%
+        24: ('TRIPLE_UPPERCUT', False, None, dict(NAT, face={'from': 0.43})),    # Triple Uppercut (Down A), 26-33% e 43%
+        25: ('TAIL_SWEEP', False, None, dict(NAT, face={'from': 0.63})),         # Tail Sweep (Down B), 32-63%
+    },
+    # Mecha-King Ghidorah: o mesmo corpo e esqueleto do King Ghidorah (sem as juntas Hand), o mesmo voo do Raptros. O STE nao tem
+    # TAUNT, VICTORY, 1HAND_PICKUP, THROW_OBJECT nem WALK_LIFTING_OBJECT para ele (92 e o DOUBLEBITE): o que muda em relacao ao 'Ghidorah' e o nome.
+    'MGhidorah': {
+        113: ('HOVER_IDLE', True, 1.33),
+        114: ('HOVER_IDLE', True, 1.33),
+        92: ('DOUBLEBITE', False, None),    # 2,0 s: as cabecas se armam e mordem para a frente (os rugidos do STE passam de 3,5 s)
+        # dash: o do Raptros retargetado cruza as asas; a corrida do STE as leva para tras, separadas. 40 quadros, como o do disco
+        264: ('RUN', False, 40 / 60.0, {'settle': True}),
+        265: ('RUN', True, 40 / 60.0),
+        130: ('ROAR', False, None),
+        71: ('BLOCKHIT_F_STAND', False, None),
+        77: ('BLOCKHIT_F_STAND', False, None),
+        80: ('KOED_FACEUP_IDLE', False, None, {'laid': LAID_UP_RAPTROS}),
+        81: ('KOED_FACEDOWN_IDLE', False, None, {'laid': LAID_DOWN_RAPTROS}),
+        85: ('KOED_FACEDOWN_IDLE', False, None, {'laid': LAID_DOWN_RAPTROS, 'still': True}),
+        86: ('KOED_FACEUP_IDLE', False, None, {'laid': LAID_UP_RAPTROS, 'still': True}),
+        120: ('KOED_SLUMP', False, None),
+        41: ('1HAND_PICKUP_MIDDLE', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.87, 0.38), (1, 0.60)]}),
+        52: ('THROW_1HAND', False, 1.0, {'settle': True, 'knots': [(0, 0), (0.45, 0.50), (1, 1)]}),
+        54: ('THROW_1HAND', False, 0.4, {'settle': True, 'knots': [(0, 0), (0.50, 0.50), (1, 1)]}),
+        55: ('THROW_1HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        56: ('THROW_1HAND', False, 40 / 60.0, {'settle': True, 'knots': [(0, 0), (0.37, 0.25), (1, 1)]}),
+        172: ('LIFTING_IDLE_OBJECT', True, None),
+        173: ('WALK_LIFTING', True, None),
+        # agarrar: o STE nao tem GRAB; o comeco do LIFT2HAND estica as tres cabecas para a frente (42%), a pose em que o LIFT (171) comeca
+        170: ('LIFT2HAND', False, 0.5, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.46)]}),
+        185: ('LIFT2HAND', False, 20 / 60.0, {'settle': True, 'knots': [(0, 0), (0.55, 0.42), (1, 0.55)]}),
+        240: None, 241: None,
+        # especial (Gravity Beams), como no King Ghidorah: o STE tem os mesmos TRIPLE_ENERGY_BEAM e ELECTRIC_BLAST_CHARGE
+        160: ('ELECTRIC_BLAST_CHARGE', False, 1.2),
+        161: ('TRIPLE_ENERGY_BEAM', True, None),
+        162: ('TRIPLE_ENERGY_BEAM', False, 0.4, {'segs': [(0.75, 1.0, 1.0)]}),
+        # golpes (mods/_mechakingghidorah_ste_src/moves.json): janela de acerto do STE (tools/ste/ste_moves.py MGhidorah.cmp) no comentario
+        10: ('JAB_RIGHT', False, None, dict(NAT, face={'from': 0.29})),          # Jab_right (cabeca D), 10-29%
+        11: ('JAB_LEFT', False, None, dict(NAT, face={'from': 0.25})),           # Jab_left (cabeca E), 14-25%
+        12: ('JAB_DOUBLE', False, None, dict(NAT, face={'from': 0.63})),         # Jab_double (D e E), 32-39% e 46-63%
+        13: ('KICK_RIGHT', False, None, dict(NAT, face={'from': 0.34})),         # Kick1, 17-34%
+        14: ('PUNCH_RIGHT', False, None, dict(NAT, face={'from': 0.51})),        # Punch_right, 31-51%
+        15: ('TAIL_SNAP', False, None, dict(NAT, face={'from': 0.70})),          # Tail_Whip_1 e 2, 33-48% e 60-70%
+        16: ('PUNCH_LEFT', False, None, dict(NAT, face={'from': 0.44})),         # Punch_left, 32-44%
+        17: ('LUNGE_SMASH', False, None, dict(NAT, face={'from': 0.69})),        # Lunge Smash (Right A), 52-69%
+        18: ('KICK_LAUNCH', False, None, dict(NAT, face={'from': 0.31}, land={'from': 0.36, 'to': 0.85},
+                                           knots=[(0, 0), (0.40, 0.40), (1, 0.46)])),   # Kick Launch (Right X), 22-31%; o 2o chute (51-59%, voando) sai: o jogo acerta uma vez por golpe
+        19: ('FULL_SPIN', False, None, dict(NAT, face={'from': 0.60})),          # Full Spin (Left A), 23-35% e 50-60%
+        20: ('HIP_STRIKE', False, None, dict(NAT, face={'from': 0.59})),         # Hip Strike (Left X), 29-59%
+        21: ('TAIL_UPPERCUT', False, None, dict(NAT, face={'from': 0.51}, land={'from': 0.55, 'to': 0.92})),      # Tail Uppercut (Right B), 37-51%
+        22: ('OVERHEAD_KICK', False, None, dict(NAT, face={'from': 0.60})),      # Overhead Kick (Up X), 50-60%
+        23: ('DOUBLE_UPPERCUT', False, None, dict(NAT, face={'from': 0.50})),    # Double Uppercut (Down A), 25-56%, ataque em 40%
+        24: ('TAIL_SWEEP', False, None, dict(NAT, face={'from': 0.63})),         # Tail Sweep (Down B), 32-63%
+        25: ('TRIPLE_SMASH', False, None, dict(NAT, face={'from': 0.62})),       # Triple Smash (Up A), tres acertos, 26-62%
+    },
 }
 
 
@@ -294,8 +493,43 @@ def _spin(W, root, phi):
     return out
 
 
-def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
+def _yaw(W, pel):
+    """Para onde a frente do quadril (+y local) aponta, em graus a partir de +y, positivo para +x (o heading do jogo)."""
+    R = W[pel][0]
+    return math.degrees(math.atan2(R[0][1], R[1][1]))
+
+
+FACE_REF = 0.0   # a frente do quadril na pose parada (NORMAL_IDLE): main() a mede; a opcao 'face' termina o golpe nela
+
+
+def land_pose(sk, lt, lq, idle, w, home):
+    """Mistura a pose local com a do parado (w = 1: parado). O x/y da raiz vai para home (o do comeco do clipe, mais a deriva)."""
+    root = sk['parent'].index(-1)
+    it, iq = idle
+    ot, oq = [], []
+    for i in range(len(lt)):
+        t = [lt[i][k] * (1 - w) + it[i][k] * w for k in range(3)]
+        if i == root:
+            t[0], t[1] = (lt[i][k] * (1 - w) + home[k] * w for k in (0, 1))
+        s = -1.0 if sum(x * y for x, y in zip(lq[i], iq[i])) < 0 else 1.0
+        q = [lq[i][k] * (1 - w) + s * iq[i][k] * w for k in range(4)]
+        n = math.sqrt(sum(c * c for c in q)) or 1.0
+        ot.append(tuple(t))
+        oq.append(tuple(c / n for c in q))
+    return ot, oq
+
+
+def make_clip(sk, an, wid, cycle, seconds=None, opts=None, idle=None):
     opts = opts or {}
+    land = opts.get('land')
+
+    def landed(lt, lq, uo):
+        if not land:
+            return lt, lq
+        r0 = world_pose(sk, *sample_local(sk, an, 0.0, cycle))[root][1]
+        home = (r0[0] + drift[0] * uin(uo), r0[1] + drift[1] * uin(uo))
+        x = min(1.0, max(0.0, (uo - land['from']) / (land.get('to', 1.0) - land['from'])))
+        return land_pose(sk, lt, lq, idle, x * x * (3 - 2 * x), home) if x > 0 else (lt, lq)
     frames = max(2, int(round((seconds or an['dur']) * FPS)))
     if not cycle:
         frames += 1
@@ -305,24 +539,51 @@ def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
     joints = {nm: [] for nm in names}
     prev = [None] * len(names)
     root = sk['parent'].index(-1)
-    knots = strike_knots(sk, an, opts['strike'], frames / FPS) if opts.get('strike') else opts.get('knots')   # knots: [(saida, entrada)]
+    knots = opts.get('knots') or (strike_knots(sk, an, opts['strike'], frames / FPS) if opts.get('strike') else None)   # knots: [(saida, entrada)]; os dados vencem os do golpe
     uin = (lambda uo: warp(knots, uo)) if knots else (lambda uo: uo)
-    k_travel, root0 = 1.0, None
-    if opts.get('strike'):   # o STE avanca o monstro pelo golpe (a cabecada anda 400 unidades): limita a um avanco que o jogo aguente
-        r0 = world_pose(sk, *sample_local(sk, an, 0.0, False))[root][1]
-        far = max(((lambda p: ((p[0] - r0[0]) ** 2 + (p[1] - r0[1]) ** 2) ** 0.5)(
-            world_pose(sk, *sample_local(sk, an, f / 20.0, False))[root][1])) for f in range(21))
-        k_travel, root0 = min(1.0, opts.get('maxtravel', 40.0) / far) if far > 1e-6 else 1.0, r0
     drift = (0.0, 0.0)
     segs = opts.get('segs')
-    rest_z, first_xy, zs = None, None, opts.get('zscale')
-    if zs is not None:   # a altura do pulo e da fisica do jogo: encolhe a subida da raiz do STE (so para cima) para a que o Togera embute
-        rest_z = world_pose(sk, *sample_local(sk, an, 0.0, False))[root][1][2]
     if (cycle or opts.get('settle')) and not segs:   # o STE anda o monstro pela raiz; no WotM quem anda e o jogo: tira a deriva horizontal
         p0 = world_pose(sk, *sample_local(sk, an, 0.0, cycle))[root][1]
         p1 = world_pose(sk, *sample_local(sk, an, 1.0, cycle))[root][1]
         drift = (p1[0] - p0[0], p1[1] - p0[1])
+    k_travel, root0 = 1.0, None
+    if opts.get('strike') or opts.get('maxtravel'):   # o STE avanca o monstro pelo golpe (a cabecada anda 400 unidades): limita a um avanco que o jogo aguente
+        r0 = world_pose(sk, *sample_local(sk, an, 0.0, False))[root][1]
+
+        def _far(f):
+            u = uin(f / 20.0)
+            p = world_pose(sk, *sample_local(sk, an, u, False))[root][1]
+            return ((p[0] - drift[0] * u - r0[0]) ** 2 + (p[1] - drift[1] * u - r0[1]) ** 2) ** 0.5
+        far = max(_far(f) for f in range(21))
+        k_travel, root0 = min(1.0, opts.get('maxtravel', 40.0) / far) if far > 1e-6 else 1.0, r0
+    rest_z, first_xy, zs = None, None, opts.get('zscale')
+    if zs is not None:   # a altura do pulo e da fisica do jogo: encolhe a subida da raiz do STE (so para cima) para a que o Togera embute
+        rest_z = world_pose(sk, *sample_local(sk, an, 0.0, False))[root][1][2]
     pel = [i for i, n in enumerate(sk['name']) if n.endswith('Pelvis')][0]
+    face = opts.get('face')
+    if face:   # o golpe do STE termina (ou comeca) virado e o STE desvira o personagem por fora; no WotM a frente fica onde estava
+        def _wrap(a):
+            return a - 360.0 * round(a / 360.0)
+        y_ini = _yaw(world_pose(sk, *sample_local(sk, an, uin(0.0), cycle)), pel) - FACE_REF
+        y_fim = _wrap(_yaw(world_pose(sk, *landed(*sample_local(sk, an, uin(1.0), cycle), 1.0)), pel) - FACE_REF)
+        fdir = face.get('dir', 0)   # +1/-1: termina a volta nesse sentido (a cauda que roda inteira); 0: pelo lado mais curto
+        e_fim = (-y_fim) % 360.0 if fdir > 0 else (-(y_fim % 360.0) if fdir < 0 else -y_fim)
+        e_ini = -_wrap(y_ini) if face.get('in') else 0.0
+        f0, fin = face.get('from', 0.0), face.get('in')
+
+        def face_turn(uo):   # graus a somar ao giro medido (+ = horario visto de cima), em suaves entre os instantes
+            def sm(x):
+                x = min(1.0, max(0.0, x))
+                return x * x * (3 - 2 * x)
+            x = min(1.0, max(0.0, (uo - f0) / (1.0 - f0)))
+            # 'ease': 'out' comeca rapido e assenta (o giro continua o embalo do golpe); sem ela, suave nas duas pontas
+            a = e_fim * ((1.0 - (1.0 - x) ** 3) if face.get('ease') == 'out' else sm(x))
+            if fin:
+                a += e_ini * (1.0 - sm(uo / fin))
+            return a
+        print('      frente: comeca %+.0f, termina %+.0f graus da pose parada; desvira %+.0f no fim%s' % (
+            _wrap(y_ini), y_fim, e_fim, ', %+.0f no comeco' % e_ini if fin else ''))
     turn_prev, turn_cum, turn_base, turns = None, 0.0, 0.0, []
     for f in range(frames):
         uo = f / float(frames if cycle else frames - 1)
@@ -334,12 +595,10 @@ def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
                 uo = 1.0 - abs(2.0 * uo - 1.0)
             lt, lq = segs_pose(sk, an, segs, uo, opts.get('fade', 0.0))
         else:
-            lt, lq = sample_local(sk, an, u, cycle)
+            lt, lq = landed(*sample_local(sk, an, u, cycle), uo)
         W = world_pose(sk, lt, lq)
-        sp = opts.get('spin')   # o golpe do STE termina virado (o STE gira o personagem; o WotM nao): termina o giro, sem estalo no fim
-        if sp and uo > sp['from']:
-            x = min(1.0, (uo - sp['from']) / (1.0 - sp['from']))
-            W = _spin(W, root, math.radians(-sp['extra'] * x * x * (3 - 2 * x)))   # `extra` no sentido do giro medido (+ = horario visto de cima)
+        if face:
+            W = _spin(W, root, math.radians(-face_turn(uo)))
         if opts.get('turn'):   # o STE gira o personagem no golpe: o clipe sai sem esse giro e a curva vai para o jogo (rootTurn)
             R0 = W[pel][0]
             ang = math.degrees(math.atan2(R0[0][1], R0[1][1]))   # frente do quadril: +y local; positivo para +x (o heading do jogo)
@@ -354,7 +613,7 @@ def make_clip(sk, an, wid, cycle, seconds=None, opts=None):
             turns.append(round(turn_cum, 1))
         shift = (0.0, 0.0)
         if root0 is not None:
-            shift = ((W[root][1][0] - root0[0]) * (1 - k_travel), (W[root][1][1] - root0[1]) * (1 - k_travel))
+            shift = ((W[root][1][0] - drift[0] * u - root0[0]) * (1 - k_travel), (W[root][1][1] - drift[1] * u - root0[1]) * (1 - k_travel))
         if segs:   # o corpo nao anda pela raiz: quem anda e o jogo
             if first_xy is None:
                 first_xy = W[root][1][:2]
@@ -401,8 +660,14 @@ def main(argv):
             print('%-34s %5.2fs' % (a.get('name'), a['dur']))
         return 0
     out = argv[2]
-    ids = sorted(ID_MAP)
     table = dict(ID_MAP)
+    prof = PROFILES.get(os.path.splitext(os.path.basename(fn))[0], {})
+    for k, v in prof.items():
+        if v is None:
+            table.pop(k, None)
+        else:
+            table[k] = v
+    ids = sorted(table)
     if '--ids' in argv:
         ids = [int(x) for x in argv[argv.index('--ids') + 1].split(',')]
     if '--as' in argv:   # pre-visualizacao: ID=NOME,ID=NOME poe qualquer animacao do STE num id (uma vez), sem mexer no ID_MAP
@@ -412,14 +677,18 @@ def main(argv):
             table[int(k)] = (v, False, None)
             ids.append(int(k))
     byname = {a.get('name'): a for a in anims if a.get('name')}
+    global FACE_REF
+    pel = [i for i, n in enumerate(sk['name']) if n.endswith('Pelvis')][0]
+    idle = sample_local(sk, byname['NORMAL_IDLE'], 0.0, True)
+    FACE_REF = _yaw(world_pose(sk, *idle), pel)
     clips = []
     for wid in ids:
         nm, cycle, secs = table[wid][:3]
-        clips.append(make_clip(sk, byname[nm], wid, cycle, secs, table[wid][3] if len(table[wid]) > 3 else None))
+        clips.append(make_clip(sk, byname[nm], wid, cycle, secs, table[wid][3] if len(table[wid]) > 3 else None, idle))
         print('a%d <- %s (%d quadros, %s)' % (wid, nm, clips[-1]['frames'], 'ciclo' if cycle else 'uma vez'))
         st = table[wid][3].get('strike') if len(table[wid]) > 3 else None
         if st:
-            kn = strike_knots(sk, byname[nm], st, clips[-1]['frames'] / FPS)
+            kn = table[wid][3].get('knots') or strike_knots(sk, byname[nm], st, clips[-1]['frames'] / FPS)
             print('      golpe (%s) janela %s: tempo saida->entrada %s' % (st['eff'], st['win'], ' '.join('%.2f>%.2f' % k for k in kn)))
     with open(out, 'w', encoding='utf-8') as f:
         json.dump({'clips': clips}, f, separators=(',', ':'))

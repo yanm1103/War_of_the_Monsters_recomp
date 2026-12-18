@@ -15,6 +15,7 @@
 //   atacante (a unica leitura de m_monsters[0] no takeHit e esse teste); o resto do takeHit segue o caminho normal (bloqueio,
 //   recuos). So quando o Goliath atingido e um jogador.
 
+#include "wotm_check.h"   // invariantes: linhas [check]
 #include "wotm_disc.hpp"   // .CHR do monstro base da camera (camTable)
 
 uint32_t wotmObjectMainColor(const uint8_t *rdram, uint32_t node);   // wotm_live.inc (outro TU): cor de vertice de um modelo
@@ -29,6 +30,7 @@ namespace wotm_custom
     constexpr uint32_t kNumAIs = 0x1203E0, kGameMode = 0x1203C8;   // TheGame::m_numAIs, m_gameMode
     constexpr uint32_t kSlots = 0xB80, kSlotStride = 0x11190, kNumSlots = 0x1203D4;   // TheGame::m_slots[16], m_numSlots
     constexpr uint32_t kGoliath = 13u << 5, kJelly = 14u << 5, kFinal = 15u << 5;
+    constexpr uint32_t kGetupState = 0x10C40;         // o StateGetupAttack dentro do Monster
     constexpr uint32_t kSpecialState = 0x7980;        // Monster::m_specialState (o estado do golpe especial)
     // Chefe que e Monster (a selecao nao oferece; o SetAIMonster o esconde)
     bool bossType(uint32_t bits) { return bits == kGoliath || bits == kJelly || bits == kFinal; }
@@ -224,8 +226,11 @@ namespace wotm_custom
             std::string n = cu->name;
             if (n.size() > 11)   // "GOLIATH PRIME" -> "goliath": corta na ultima palavra que cabe
             {
-                const size_t sp = n.rfind(' ', 11);
-                n = n.substr(0, sp != std::string::npos && sp > 0 ? sp : 11);
+                const size_t sp = n.rfind(' ', 11), last = n.rfind(' ');
+                if (sp != std::string::npos && sp < 5 && n.size() - last - 1 <= 11)
+                    n = n.substr(last + 1);   // "KING GHIDORAH" -> "ghidorah": a 1a palavra curta nao diz quem e
+                else
+                    n = n.substr(0, sp != std::string::npos && sp > 0 ? sp : 11);
             }
             shown.clear();
             for (char ch : n)
@@ -379,9 +384,10 @@ namespace wotm_custom
         return false;
     }
 
-    const std::vector<uint8_t> &camTable(uint8_t *rdram, uint32_t m, const std::string &base, float scale, const char *who)
+    // posScale > 0: so a posicao da camera (m_00) usa essa escala; os outros dois vetores (para onde olha) ficam em `scale`
+    const std::vector<uint8_t> &camTable(uint8_t *rdram, uint32_t m, const std::string &base, float scale, const char *who, float posScale = 0.f, float posHeight = 0.f)
     {
-        const std::string key = base + "*" + std::to_string(scale);
+        const std::string key = base + "*" + std::to_string(scale) + "*" + std::to_string(posScale) + "*" + std::to_string(posHeight);
         if (const auto it = g_camTables.find(key); it != g_camTables.end())
             return it->second;
         std::vector<uint8_t> &cam = g_camTables[key];
@@ -416,13 +422,31 @@ namespace wotm_custom
                 {
                     float f;
                     std::memcpy(&f, &cam[p * kCamPov + v * 16 + c * 4], 4);
-                    f *= scale;
+                    f *= v == 0 && posScale > 0.f ? (c == 2 && posHeight > 0.f ? posHeight : posScale) : scale;
                     std::memcpy(&cam[p * kCamPov + v * 16 + c * 4], &f, 4);
                 }
         float d10[3];
         std::memcpy(d10, cam.data(), 12);
         std::fprintf(stderr, "[custom] %s: camera do %s, distancias x%.2f (POV 0: %.0f, %.0f, %.0f)\n", who, rel.c_str(), scale, d10[0], d10[1], d10[2]);
         return cam;
+    }
+
+    // StateFly: o primeiro campo do estado e o ponteiro da vtable (x_vt_8StateFly, 0x50 bytes)
+    constexpr uint32_t kCurStateCam = 0x34;   // Monster::m_curState
+    bool isFlyState(uint8_t *rdram, uint32_t st)
+    {
+        if (!st)
+            return false;
+        const uint32_t vt = cRd32(rdram, st + 0x10);   // MonsterState::vptr
+        return vt >= wotm::sym::x_vt_8StateFly && vt < wotm::sym::x_vt_8StateFly + 0x50;
+    }
+
+    // Monstro -> a camera do voo esta ligada (ver flySubState); so vale com o monstro ainda no StateFly
+    std::map<uint32_t, bool> g_flyCam;
+    bool flyCamActive(uint8_t *rdram, uint32_t m)
+    {
+        const auto it = g_flyCam.find(m);
+        return it != g_flyCam.end() && it->second && isFlyState(rdram, cRd32(rdram, m + kCurStateCam));
     }
 
     void setPov(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -438,8 +462,14 @@ namespace wotm_custom
         const char *base =cu && !cu->cameraFrom.empty() ? cu->cameraFrom.c_str() : type == 13 && !cu ? kCamBaseDefault : nullptr;
         if (base)
         {
-            const float scale = cu && !cu->cameraFrom.empty() ? cu->cameraScale : kCamScaleDefault;
-            const std::vector<uint8_t> &cam = camTable(rdram, m, base, scale, cu ? cu->id.c_str() : "assboss");
+            float scale = cu && !cu->cameraFrom.empty() ? cu->cameraScale : kCamScaleDefault;
+            float posScale = cu ? cu->cameraBack : 0.f, posHeight = cu ? cu->cameraHeight : 0.f;   // no chao ("back", "height")
+            if (cu && cu->cameraFlyScale > 0.f && flyCamActive(rdram, m))   // voando ("camera": {"fly", "flyHeight"}): so move a camera
+            {
+                posScale = cu->cameraFlyScale;
+                posHeight = cu->cameraFlyHeight;
+            }
+            const std::vector<uint8_t> &cam = camTable(rdram, m, base, scale, cu ? cu->id.c_str() : "assboss", posScale, posHeight);
             if (!cam.empty())
                 std::memcpy(rdram + ((m + kCamTable) & 0x01FFFFFFu), cam.data(), cam.size());
         }
@@ -526,6 +556,43 @@ namespace wotm_custom
         ret(ctx, ok ? 1u : 0u);
     }
 
+    // Camera do voo ("camera": {"fly"}): so com o monstro no StateFly em subestado de voo (4 bate asas, 5 impulso, 7 planar). O StateFly
+    // tambem e o pulo inteiro (agachar, subir, cair, pousar) e a queda de um predio: a camera longe nesses puxava a vista para tras
+    // do nada. Os subestados 1, 2, 8 e 9 (agachar, decolar, pousar) tiram a camera do voo; o 3 (subir) e o 6 (cair) a mantem como esta.
+    // Pede de novo o POV da camera do jogador do monstro: o setPov (acima) escolhe a escala pelo estado e copia a tabela
+    void refreshFlyCam(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t m)
+    {
+        if (const wotm::mods::Custom *cu = customOf(rdram, m); cu && cu->cameraFlyScale > 0.f && READ32(m + 0x6CD4) != 0)
+        {
+            const uint32_t view = READ32(m + 0x6CD8);
+            if (view < 4)
+            {
+                wotm_modes4::call(rdram, ctx, runtime, kSetPov, {view, READ32(kCameras + view * kCamStride + 0xCF8)});
+                const bool on = flyCamActive(rdram, m);
+                std::fprintf(stderr, "[custom] %s: camera %s (x%.2f)\n", cu->id.c_str(), on ? "do voo" : "do chao", on ? cu->cameraFlyScale : cu->cameraScale);
+            }
+        }
+    }
+    PS2Runtime::RecompiledFunction g_origFlySub = nullptr;
+    void flySubState(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t st = GPR_U32(ctx, 4), sub = GPR_U32(ctx, 5);
+        const uint32_t m = st ? READ32(st + kStateOwner) : 0;
+        g_origFlySub(rdram, ctx, runtime);
+        const wotm::mods::Custom *cu = m ? customOf(rdram, m) : nullptr;
+        if (!cu || cu->cameraFlyScale <= 0.f)
+            return;
+        const bool was = flyCamActive(rdram, m);
+        bool on = g_flyCam.count(m) && g_flyCam[m];
+        if (sub == 4 || sub == 5 || sub == 7)
+            on = true;
+        else if (sub == 1 || sub == 2 || sub == 8 || sub == 9)
+            on = false;
+        g_flyCam[m] = on;
+        if (was != flyCamActive(rdram, m))
+            refreshFlyCam(rdram, ctx, runtime, m);
+    }
+
     void enterState(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = GPR_U32(ctx, 4);
@@ -540,7 +607,23 @@ namespace wotm_custom
         // banco proprio (wotm_snd.inc) toca do .BNK do custom
         const uint32_t next = GPR_U32(ctx, 5);
         const bool roar = ctx->pc == kEnterState && m && next && next == READ32(m + kSpecialState) && next != READ32(m + kCurState);
+        // "camera": {"fly"}: entrar ou sair do StateFly troca a escala da tabela de camera; o setPov (acima) escolhe a escala pelo
+        // estado atual, entao depois da troca o POV da camera e pedido de novo para ele copiar a tabela
+        // so o voo de verdade (bater de asas e planar) usa a camera do voo, nao o pulo e a queda (flyCamActive)
+        const bool flyCam = ctx->pc == kEnterState && m && next;
+        const bool flyBefore = flyCam && flyCamActive(rdram, m);
+        if (flyCam && isFlyState(rdram, READ32(m + kCurState)) != isFlyState(rdram, next))
+            g_flyCam.erase(m);   // entrar ou sair do StateFly recomeca sem a camera do voo (o transitionInto pode ligar a seguir)
+        // "getupLocator": os dois registros do StateGetupAttack (+0x14 de brucos, +0x38 de costas; localizador em +8) saem do
+        // construtor com a mao esquerda; quem levanta chutando ou com a cauda troca aqui, na entrada do estado
+        if (ctx->pc == kEnterState && m && next == m + kGetupState)
+            if (const wotm::mods::Custom *cu = customOf(rdram, m))
+                for (uint32_t k = 0; k < 2; ++k)
+                    if (cu->getupLocator[k])
+                        WRITE32(next + 0x14u + 0x24u * k + 8u, uint32_t(cu->getupLocator[k]));
         g_origEnterState(rdram, ctx, runtime);
+        if (flyCam && flyBefore != flyCamActive(rdram, m))
+            refreshFlyCam(rdram, ctx, runtime, m);
         if (const wotm::mods::Custom *cu = roar ? ownFilesCustom(rdram, m) : nullptr; cu && cu->specialRoar)
         {
             constexpr uint32_t kMonsterSound = 0x1A7C;   // Monster::m_sound
@@ -1666,6 +1749,9 @@ namespace wotm_custom
                                    g_origDetonate = nullptr, g_origCrowdInto = nullptr, g_origInitWeapon = nullptr;
     uint32_t g_fxOwner = 0;   // monstro dono dos efeitos criados agora (0 = nenhum)
     bool g_fxShot = false;    // os efeitos criados agora sao da explosao do tiro padrao de g_fxOwner
+    bool g_fxBreath = false;  // os efeitos criados agora sao do FireBreath de g_fxOwner (Activate, TestCollis): o "hide" do breathFx so vale neles
+    bool g_fxCrowd = false;   // os efeitos criados agora sao do StateCrowdControl::transitionInto de g_fxOwner
+    bool g_fxShotFx = false;  // ... sao do tiro padrao de g_fxOwner, que tem "shotFx" (InitWeapon, DetonateWeapon): vale o "hide" dele
 
     bool togeraFx(uint32_t preset)
     {
@@ -1704,8 +1790,20 @@ namespace wotm_custom
     void fxCreate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t entry, PS2Runtime::RecompiledFunction orig)
     {
         const int presetReg = entry == kFxPos ? 5 : 6;   // (pos, id, ...) / (pos, mat, id, ...); fora do GPR_U32, que nao poe parenteses
-        const uint32_t preset = ctx->pc == entry ? GPR_U32(ctx, presetReg) : ~0u;
+        uint32_t preset = ctx->pc == entry ? GPR_U32(ctx, presetReg) : ~0u;
         const uint32_t owner = g_fxOwner;
+        bool crowdFx = false;
+        if (g_fxCrowd && preset != ~0u)   // crowd control emprestado ("crowd"): a particula do dono no lugar da do tipo, na fireColor
+            if (const wotm::mods::Custom *cu = owner ? customOf(rdram, owner) : nullptr; cu && cu->crowd && preset == wotm::mods::crowdPreset(cu->type))
+            {
+                const uint32_t to = wotm::mods::crowdPreset(cu->crowd);
+                static std::set<std::string> logged;
+                if (logged.insert(cu->id).second)
+                    std::fprintf(stderr, "[custom] %s: crowd control com o preset %u (no lugar do %u)\n", cu->id.c_str(), to, preset);
+                preset = to;
+                crowdFx = true;
+                ctx->r[presetReg] = _mm_set_epi64x(0, static_cast<int64_t>(to));
+            }
         orig(rdram, ctx, runtime);
         const uint32_t idx = GPR_U32(ctx, 2);
         static const bool dbg = [] { const char *e = std::getenv("WOTM_FXCREATELOG"); return e && *e && *e != '0'; }();
@@ -1713,8 +1811,24 @@ namespace wotm_custom
             std::fprintf(stderr, "[fx] criado fx[%u] preset %u por 0x%08X, dono 0x%08X\n", idx, preset, GPR_U32(ctx, 31), owner);
         if (preset == ~0u || idx >= 100)
             return;
+        {   // sopro e tiro proprios ("breathFx", "shotFx"): os sistemas do jogo que eles substituem somem (wotm_breathfx.hpp)
+            const wotm::mods::Custom *cu = owner && (g_fxBreath || g_fxShotFx) ? customOf(rdram, owner) : nullptr;
+            const wotm::breathfx::Config *own = !cu ? nullptr : g_fxBreath ? cu->breathFx.get() : cu->shotFx.get();
+            const bool hide = own && own->hides(preset);
+            wotm::breathfx::g_hide[idx].store(hide ? preset + 1 : 0, std::memory_order_relaxed);
+            if (hide)
+                return;
+        }
         const uint32_t shot = owner && g_fxShot ? shotColorOf(rdram, owner) : 0;
-        const uint32_t color = shot ? shot : owner && togeraFx(preset) ? fireColorOf(rdram, owner) : 0;
+        uint32_t color = shot ? shot : owner && (togeraFx(preset) || crowdFx) ? fireColorOf(rdram, owner) : 0;
+        if (crowdFx && color)   // particula densa e aditiva: uma cor clara soma ate o branco; o cubo dos canais a satura no mesmo matiz
+        {
+            const float top = float(std::max({color >> 16 & 255u, color >> 8 & 255u, color & 255u, 1u}));
+            uint32_t deep = color & 0xFF000000u;
+            for (int sh = 0; sh <= 16; sh += 8)
+                deep |= static_cast<uint32_t>(std::pow(float(color >> sh & 255u) / top, 3.f) * 255.f + 0.5f) << sh;
+            color = deep;
+        }
         g_wotmFxTint[idx].store(color ? ((preset + 1) << 24 | (color & 0xFFFFFFu)) : 0, std::memory_order_relaxed);
         if (color)
         {
@@ -1726,27 +1840,206 @@ namespace wotm_custom
     void fxPos(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) { fxCreate(rdram, ctx, runtime, kFxPos, g_origFxPos); }
     void fxMat(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) { fxCreate(rdram, ctx, runtime, kFxMat, g_origFxMat); }
     // Roda `orig` com g_fxOwner = m (o anterior volta no fim: as chamadas se aninham)
-    void withFxOwner(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t m, PS2Runtime::RecompiledFunction orig)
+    void withFxOwner(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t m, PS2Runtime::RecompiledFunction orig, bool breath = false)
     {
         const uint32_t prev = g_fxOwner;
+        const bool prevBreath = g_fxBreath;
         g_fxOwner = m;
+        g_fxBreath = breath;
         orig(rdram, ctx, runtime);
         g_fxOwner = prev;
+        g_fxBreath = prevBreath;
     }
     void breathActivate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = ctx->pc == kBreathActivate ? READ32(GPR_U32(ctx, 4) + kBreathOwner) : 0;
-        withFxOwner(rdram, ctx, runtime, m, g_origBreathActivate);
+        withFxOwner(rdram, ctx, runtime, m, g_origBreathActivate, true);
+    }
+    // Sopro proprio ("breathFx", wotm_breathfx.hpp): a linha de visada que o FireBreath::TestCollis testa (hdLosCSTest, da boca - 20
+    // ate o alcance no eixo +0x33D0) diz ate onde as camadas vao e onde nascem as de "hit"
+    constexpr uint32_t kBreathAxis = 0x33D0;
+    PS2Runtime::RecompiledFunction g_origBreathLos = nullptr;
+    uint32_t g_breathLosM = 0;     // monstro com breathFx no meio do TestCollis dele (0 = fora)
+    float g_breathLimit = -1.f;
+    bool g_breathBlocked = false;
+    void breathLos(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t m = g_breathLosM;
+        if (!m || ctx->pc != kLos)
+        {
+            g_origBreathLos(rdram, ctx, runtime);
+            return;
+        }
+        const uint32_t to = GPR_U32(ctx, 5), res = GPR_U32(ctx, 6);
+        float muzzle[3], axis[3], end[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            muzzle[k] = rdF(rdram, m + kLocMuzzle + 4 * k);
+            axis[k] = rdF(rdram, m + kBreathAxis + 4 * k);
+            end[k] = rdF(rdram, to + 4 * k);
+        }
+        g_origBreathLos(rdram, ctx, runtime);
+        const bool hit = (READ8(res) != 0);
+        float p[3];
+        for (int k = 0; k < 3; ++k)
+            p[k] = hit ? rdF(rdram, res + 0x10 + 4 * k) : end[k];
+        g_breathLimit = std::max(0.f, (p[0] - muzzle[0]) * axis[0] + (p[1] - muzzle[1]) * axis[1] + (p[2] - muzzle[2]) * axis[2]);
+        g_breathBlocked = hit;
+    }
+    // "burn": false do breathFx/shotFx: o acerto do sopro (FireBreath::TestCollis) ou a explosao do tiro (Weapon::DetonateWeapon) do
+    // dono nao chama o Monster::lightOnFire da vitima
+    constexpr uint32_t kLightOnFire = wotm::fn::lightOnFire__7Monsterffi;
+    PS2Runtime::RecompiledFunction g_origLightOnFire = nullptr;
+    void lightOnFire(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        if (ctx->pc == kLightOnFire && g_fxOwner && (g_fxBreath || g_fxShotFx))
+        {
+            const wotm::mods::Custom *cu = customOf(rdram, g_fxOwner);
+            const wotm::breathfx::Config *cfg = !cu ? nullptr : g_fxBreath ? cu->breathFx.get() : cu->shotFx.get();
+            if (cfg && !cfg->burn)
+            {
+                static std::set<std::string> logged;
+                if (logged.insert(cu->id).second)
+                    std::fprintf(stderr, "[custom] %s: acerto sem fogo (burn false)\n", cu->id.c_str());
+                ctx->pc = GPR_U32(ctx, 31);
+                return;
+            }
+        }
+        g_origLightOnFire(rdram, ctx, runtime);
     }
     void breathCollis(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = ctx->pc == kBreathCollis ? READ32(GPR_U32(ctx, 4) + kBreathOwner) : 0;
-        withFxOwner(rdram, ctx, runtime, m, g_origBreathCollis);
+        const wotm::mods::Custom *cu = m ? customOf(rdram, m) : nullptr;
+        const wotm::breathfx::Config *cfg = cu ? cu->breathFx.get() : nullptr;
+        static const bool aimLog = [] { const char *e = std::getenv("WOTM_BREATHAIMLOG"); return e && *e && *e != '0'; }();
+        const uint32_t prevM = g_breathLosM;
+        g_breathLosM = cfg || aimLog ? m : 0;
+        g_breathLimit = -1.f;
+        g_breathBlocked = false;
+        // Mira ("aim" do breathFx): o jogo aponta o bafo virando a cabeca para o alvo (camadas de olhar 154/155, updateLookAt); a
+        // inclinacao chega, mas num esqueleto proprio a virada para o lado pode nao chegar e o bafo passa ao lado (Godzilla STE: 7,6
+        // graus; o Togera acerta o peito do alvo em cheio). O eixo (+0x33D0, o que o TestCollis testa) aponta para o peito
+        // (+0x3E30) do monstro vivo mais perto do eixo, dentro do cone (para o lado e para cima ou baixo), a qualquer distancia: o desenho do sopro vai alem do alcance do golpe e um alvo longe sem mira mostrava o desvio
+        float aimed[3];
+        bool didAim = false;
+        if (cfg && cfg->hasPitch)   // "pitch": a frente do monstro (linha 1 da matriz do _cs) com essa inclinacao
+            if (const uint32_t cs = READ32(m + kCs))
+            {
+                const float fx = rdF(rdram, cs + 0x30), fy = rdF(rdram, cs + 0x34), h = std::sqrt(fx * fx + fy * fy);
+                const float p = cfg->pitch * 0.017453293f;
+                if (h > 1e-4f)
+                {
+                    const float ax[3] = {fx / h * std::cos(p), fy / h * std::cos(p), std::sin(p)};
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        uint32_t u;
+                        std::memcpy(&u, &ax[k], 4);
+                        WRITE32(m + kBreathAxis + 4 * k, u);
+                        aimed[k] = ax[k];
+                    }
+                    didAim = true;   // o desenho segue este eixo (o da foto da RAM e o do jogo, refeito a cada quadro)
+                }
+            }
+        if (cfg && cfg->aim > 0.f)
+        {
+            float ax[3], mu[3];
+            rdV(rdram, m + kBreathAxis, ax);
+            rdV(rdram, m + kLocMuzzle, mu);
+            const float h = std::sqrt(ax[0] * ax[0] + ax[1] * ax[1]);
+            const float cone = cfg->aim * 0.017453293f;
+            float best = cone, dir[3] = {0.f, 0.f, 0.f};
+            for (uint32_t i = 0; h > 1e-4f && i < 8; ++i)
+                if (const uint32_t o = READ32(kGameObj + kMonsters + 4 * i); o && o != m && READ32(o + kHealth) != 0)
+                {
+                    float c[3];
+                    rdV(rdram, o + kLocChest, c);
+                    const float dx = c[0] - mu[0], dy = c[1] - mu[1], dz = c[2] - mu[2], d = std::sqrt(dx * dx + dy * dy);
+                    if (d < 1.f)
+                        continue;
+                    const float off = std::fabs(std::remainder(std::atan2(dx, dy) - std::atan2(ax[0], ax[1]), 6.2831853f));
+                    const float pitchOff = std::fabs(std::atan2(dz, d) - std::atan2(ax[2], h));
+                    if (off < best && pitchOff < cone)
+                    {
+                        const float n = std::sqrt(d * d + dz * dz);
+                        best = off;
+                        dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n;
+                    }
+                }
+            if (dir[0] != 0.f || dir[1] != 0.f)
+            {
+                for (int k = 0; k < 3; ++k) aimed[k] = dir[k];
+                for (int k = 0; k < 3; ++k)
+                {
+                    uint32_t u;
+                    std::memcpy(&u, &aimed[k], 4);
+                    WRITE32(m + kBreathAxis + 4 * k, u);
+                }
+                didAim = true;
+            }
+        }
+        withFxOwner(rdram, ctx, runtime, m, g_origBreathCollis, true);
+        g_breathLosM = prevM;
+        if (cfg)
+        {
+            float ax[3];
+            rdV(rdram, m + kBreathAxis, ax);
+            const float len = std::sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+            if (!wotm::check::finite3(ax) || len < 0.5f || len > 2.f)
+                wotm::check::report(("breath_axis:" + cu->id).c_str(), "eixo do sopro (%g, %g, %g)", double(ax[0]), double(ax[1]), double(ax[2]));
+            else if (g_breathLimit == 0.f && !g_breathBlocked)   // a linha parou na propria boca sem bater em nada: o sopro inteiro e cortado ali
+                wotm::check::report(("breath_line_zero:" + cu->id).c_str(), "linha do sopro ate 0 sem bater em nada");
+        }
+        if (aimLog && m)   // eixo do bafo (+0x33D0) contra a frente do monstro (linha 1 da matriz do _cs) e contra o peito do outro mais perto
+        {
+            const uint32_t cs = READ32(m + kCs);
+            float ax[3], mu[3], best[3] = {0.f, 0.f, 0.f};
+            rdV(rdram, m + kBreathAxis, ax);
+            rdV(rdram, m + kLocMuzzle, mu);
+            const float fx = cs ? rdF(rdram, cs + 0x30) : 0.f, fy = cs ? rdF(rdram, cs + 0x34) : 1.f;
+            float bd = 1e30f;
+            for (uint32_t i = 0; i < 8; ++i)
+                if (const uint32_t o = READ32(kGameObj + kMonsters + 4 * i); o && o != m)
+                {
+                    float c[3];
+                    rdV(rdram, o + kLocChest, c);
+                    const float d2 = (c[0] - mu[0]) * (c[0] - mu[0]) + (c[1] - mu[1]) * (c[1] - mu[1]);
+                    if (d2 < bd) { bd = d2; for (int k = 0; k < 3; ++k) best[k] = c[k] - mu[k]; }
+                }
+            const float deg = 57.29578f, yaw = std::atan2(ax[0], ax[1]);
+            std::fprintf(stderr, "[sopro] 0x%08X eixo %+.1f graus da frente, inclinacao %+.1f; peito do outro a %.0f: %+.1f graus, %+.1f de "
+                                 "inclinacao; linha ate %.0f%s\n",
+                         m, std::remainder(yaw - std::atan2(fx, fy), 6.2831853f) * deg, std::asin(std::clamp(ax[2], -1.f, 1.f)) * deg,
+                         std::sqrt(bd), std::remainder(std::atan2(best[0], best[1]) - yaw, 6.2831853f) * deg,
+                         std::atan2(best[2], std::sqrt(best[0] * best[0] + best[1] * best[1])) * deg, g_breathLimit, g_breathBlocked ? " (bateu)" : "");
+        }
+        if (!cfg)
+            return;
+        for (uint32_t i = 0; i < 8; ++i)
+            if (READ32(kGameObj + kMonsters + 4 * i) == m)
+            {
+                wotm::breathfx::Live &l = wotm::breathfx::g_live[i];
+                l.cfg.store(cfg, std::memory_order_relaxed);
+                l.limit.store(g_breathLimit, std::memory_order_relaxed);
+                l.blocked.store(g_breathBlocked, std::memory_order_relaxed);
+                if (didAim)
+                    for (int k = 0; k < 3; ++k) l.axis[k].store(aimed[k], std::memory_order_relaxed);
+                l.aimed.store(didAim, std::memory_order_relaxed);
+                l.m.store(m, std::memory_order_relaxed);
+                l.stamp.fetch_add(1, std::memory_order_release);
+                static std::set<const void *> logged;
+                if (logged.insert(cfg).second)
+                    std::fprintf(stderr, "[custom] sopro proprio de 0x%08X (vaga %u): linha ate %.0f%s\n", m, i, g_breathLimit,
+                                 g_breathBlocked ? " (bateu)" : "");
+                break;
+            }
     }
     void crowdInto(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t m = ctx->pc == kCrowdInto ? READ32(GPR_U32(ctx, 4) + kCrowdOwner) : 0;
+        g_fxCrowd = m != 0;
         withFxOwner(rdram, ctx, runtime, m, g_origCrowdInto);
+        g_fxCrowd = false;
     }
     // Monstro da luta dono de um Weapon (pelo m_ownerId; 0 = nenhum: o dono pode ser um veiculo, uma torre)
     uint32_t weaponOwner(uint8_t *rdram, uint32_t w)
@@ -1762,14 +2055,37 @@ namespace wotm_custom
     {
         return owner && cRd32(rdram, w + kWeaponType) == cRd32(rdram, owner + kShotType) ? shotColorOf(rdram, owner) : 0;
     }
+    // Tiro proprio ("shotFx") de um Weapon: a config do dono quando o Weapon e o tiro padrao dele; nullptr = o do jogo
+    const wotm::breathfx::Config *weaponShotFx(uint8_t *rdram, uint32_t w, uint32_t owner)
+    {
+        if (!owner || cRd32(rdram, w + kWeaponType) != cRd32(rdram, owner + kShotType))
+            return nullptr;
+        const wotm::mods::Custom *cu = customOf(rdram, owner);
+        return cu ? cu->shotFx.get() : nullptr;
+    }
+    constexpr uint32_t kWeaponActive = 0x40, kWeaponSlots = 0xC00, kWeaponSize = 0x170, kCsTrans = 0x10, kCsDrawMe = 0xC;
     void detonate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t w = ctx->pc == kDetonate ? GPR_U32(ctx, 4) : 0;
         const uint32_t m = w ? weaponOwner(rdram, w) : 0;
-        const bool prev = g_fxShot;
+        const wotm::breathfx::Config *sfx = w ? weaponShotFx(rdram, w, m) : nullptr;
+        if (sfx)   // a explosao: onde o projetil esta agora (o _cs dele)
+            if (const uint32_t cs = READ32(w + kWeaponCs))
+            {
+                const uint32_t seq = wotm::breathfx::g_impactSeq.fetch_add(1, std::memory_order_relaxed) + 1;
+                wotm::breathfx::ImpactLive &im = wotm::breathfx::g_impacts[seq % 16];
+                im.seq.store(0, std::memory_order_relaxed);
+                for (int k = 0; k < 3; ++k)
+                    im.p[k].store(rdF(rdram, cs + kCsTrans + 4 * k), std::memory_order_relaxed);
+                im.cfg.store(sfx, std::memory_order_relaxed);
+                im.seq.store(seq, std::memory_order_release);
+            }
+        const bool prev = g_fxShot, prevSfx = g_fxShotFx;
         g_fxShot = weaponShotColor(rdram, w, m) != 0;
+        g_fxShotFx = sfx != nullptr;
         withFxOwner(rdram, ctx, runtime, m, g_origDetonate);
         g_fxShot = prev;
+        g_fxShotFx = prevSfx;
     }
     // A cor `in` (rgb) com o matiz de `color` (0xRRGGBB), como o Particles::tinted das particulas (wotm_fx.hpp): v = canal maior,
     // s = saturacao; a parte saturada vai para a cor (normalizada para canal maior 1) e a parte branca continua branca
@@ -1791,6 +2107,16 @@ namespace wotm_custom
         const uint32_t w = ctx->pc == kInitWeapon ? GPR_U32(ctx, 4) : 0;
         const uint32_t type = w ? READ32(w + kWeaponType) : 0, own = w && type < 45 ? ownWeaponNode(rdram, weaponOwner(rdram, w), type) : 0;
         const uint32_t slot = kGameObj + kWeapons + 4 * type, prev = own ? READ32(slot) : 0;
+        const uint32_t owner = w ? weaponOwner(rdram, w) : 0;
+        const wotm::breathfx::Config *sfx = w ? weaponShotFx(rdram, w, owner) : nullptr;
+        const uint32_t prevOwner = g_fxOwner;
+        const bool prevSfx = g_fxShotFx, prevBreath = g_fxBreath;
+        if (sfx)
+        {
+            g_fxOwner = owner;
+            g_fxShotFx = true;
+            g_fxBreath = false;
+        }
         if (own)
         {
             const uint32_t ra = GPR_U32(ctx, 31);
@@ -1801,7 +2127,26 @@ namespace wotm_custom
         }
         else
             g_origInitWeapon(rdram, ctx, runtime);
-        const uint32_t color = w ? weaponShotColor(rdram, w, weaponOwner(rdram, w)) : 0;
+        g_fxOwner = prevOwner;
+        g_fxShotFx = prevSfx;
+        g_fxBreath = prevBreath;
+        // Tiro proprio ("shotFx", wotm_breathfx.hpp): a vaga do Weapon passa a ser seguida pela apresentacao; o modelo do jogo
+        // deixa de ser desenhado (drawMe do _cs do tiro; o hierInitCs do proximo csActivate o religa)
+        const uint32_t base = kGameObj + kWeapons + kWeaponSlots;
+        if (sfx && w >= base && (w - base) % kWeaponSize == 0 && (w - base) / kWeaponSize < 100)
+        {
+            wotm::breathfx::ShotLive &sl = wotm::breathfx::g_shots[(w - base) / kWeaponSize];
+            sl.cfg.store(sfx, std::memory_order_relaxed);
+            sl.gen.fetch_add(1, std::memory_order_release);
+            const uint32_t cs = READ32(w + kWeaponCs);
+            if (sfx->hideBody && cs)
+                WRITE8(cs + kCsDrawMe, 0);
+            static std::set<const void *> logged;
+            if (logged.insert(sfx).second)
+                std::fprintf(stderr, "[custom] tiro proprio de 0x%08X: vaga %u, tipo %u%s\n", owner, (w - base) / kWeaponSize, type,
+                             sfx->hideBody && cs ? ", modelo escondido" : "");
+        }
+        const uint32_t color = w ? weaponShotColor(rdram, w, owner) : 0;
         if (!color)
             return;
         auto writeF = [&](uint32_t a, float f) {
@@ -1863,6 +2208,8 @@ void wotmCustomInstall(PS2Runtime &runtime)
         runtime.registerFunction(kCrowdOK, &crowdOK);
     if ((g_origEnterState = runtime.lookupFunction(kEnterState)))
         runtime.registerFunction(kEnterState, &enterState);
+    if ((g_origFlySub = runtime.lookupFunction(wotm::fn::enterSubState__8StateFlyQ211JumpFlyBase8SubState)))
+        runtime.registerFunction(wotm::fn::enterSubState__8StateFlyQ211JumpFlyBase8SubState, &flySubState);
     if ((g_origSpinUpdate = runtime.lookupFunction(kSpinUpdate)))
         runtime.registerFunction(kSpinUpdate, &spinUpdate);
     if ((g_origSetBossState = runtime.lookupFunction(kSetBossState)))
@@ -1889,6 +2236,10 @@ void wotmCustomInstall(PS2Runtime &runtime)
         runtime.registerFunction(kBreathActivate, &breathActivate);
     if ((g_origBreathCollis = runtime.lookupFunction(kBreathCollis)))
         runtime.registerFunction(kBreathCollis, &breathCollis);
+    if ((g_origBreathLos = runtime.lookupFunction(kLos)))
+        runtime.registerFunction(kLos, &breathLos);
+    if ((g_origLightOnFire = runtime.lookupFunction(kLightOnFire)))
+        runtime.registerFunction(kLightOnFire, &lightOnFire);
     if ((g_origDetonate = runtime.lookupFunction(kDetonate)))
         runtime.registerFunction(kDetonate, &detonate);
     if ((g_origInitWeapon = runtime.lookupFunction(kInitWeapon)))
