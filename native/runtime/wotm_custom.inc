@@ -2014,7 +2014,22 @@ namespace wotm_custom
                          std::atan2(best[2], std::sqrt(best[0] * best[0] + best[1] * best[1])) * deg, g_breathLimit, g_breathBlocked ? " (bateu)" : "");
         }
         if (!cfg)
+        {   // sopro do jogo: a vaga pode guardar o breathFx de um custom da luta anterior (mesmo endereco de monstro) e o desenho o
+            // reaproveitaria no Togera/Raptros que ocupa a vaga agora
+            for (uint32_t i = 0; m && i < 8; ++i)
+                if (READ32(kGameObj + kMonsters + 4 * i) == m)
+                {
+                    wotm::breathfx::Live &l = wotm::breathfx::g_live[i];
+                    if (l.cfg.load(std::memory_order_relaxed))
+                    {
+                        l.cfg.store(nullptr, std::memory_order_relaxed);
+                        l.m.store(0, std::memory_order_relaxed);
+                        l.stamp.fetch_add(1, std::memory_order_release);
+                    }
+                    break;
+                }
             return;
+        }
         for (uint32_t i = 0; i < 8; ++i)
             if (READ32(kGameObj + kMonsters + 4 * i) == m)
             {
