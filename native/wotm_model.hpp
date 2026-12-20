@@ -147,6 +147,9 @@ struct Curve {
 struct TexImage {
     int w = 0, h = 0;
     std::vector<uint32_t> rgba;   // R | G << 8 | B << 16 | A << 24, alfa 0..255
+    // hi: o alfa e o cru do GS (0xFF = 2,0, ate dobro do 0x80 = 1,0) em vez do saturado; o shader o multiplica por 255/128. So nas
+    // texturas do disco com alfa cru acima de 0x80 (a sujeira do Goliath Prime): com o alfa do vertice, As chega perto de 1
+    bool hi = false;
 };
 
 struct TexPacket {
@@ -293,6 +296,10 @@ struct PVtx {
     uint8_t ztst = 2;    // TEST_1.ZTST do grupo (1 = sem teste de Z)
     uint8_t cull = 0;    // secao com culling (bit 15 do seletor): o VU1 descarta a face de costas (Scene::backFacing)
     int16_t aref = -1;
+    // Mapa de ambiente do objeto (flag 0x2 de +0xC, o cromado do Goliath Prime; Scene::objectEnv do desenho da luta, ramo 1): o UV
+    // da textura sai da normal e da posicao na tela, no desenho (Renderer::render). envK = envMapWeight (+0x5C; 0 = 16)
+    uint8_t env = 0;
+    float envK = 0.f;
 };
 
 // Estado do GS herdado na travessia (o ctx de GROUP/TRANSLATE/ROTATE/SCALE em +4 e de ANIM_XFORM/ANIM_SCALE em +8; os filhos
@@ -786,6 +793,11 @@ private:
                 o.blend = it.gs.blend; o.abe = md.abe ? 1 : 0; o.zmsk = it.gs.zmsk ? 1 : 0; o.aref = it.gs.aref; o.cull = v.cull; o.ztst = it.gs.ztst;
                 o.r = v.r; o.g = v.g; o.b = v.b; o.a = v.a;
                 o.tex = v.slot == kSlotNoTex ? int16_t(-1) : texIndex(it.node, v.slot);
+                if (const uint16_t nf = ram_.u16(it.node + 0xC); (nf & 0x2) && !(nf & 0x4) && ram_.u16(it.node + 0x50) != 0 && o.tex >= 0) {
+                    o.env = 1;
+                    o.envK = ram_.f32(it.node + 0x5C);
+                    if (o.envK == 0.f) o.envK = 16.f;
+                }
                 verts_.push_back(o);
             }
         }
@@ -824,7 +836,7 @@ private:
             if (texmods::loadPng(*png, name_ + (p.rtx ? ".RTX t" : ".TEX t") + std::to_string(id) + " (modelo)", uint32_t(w), uint32_t(h),
                                  false, tcc != 0, px, pw, ph, rawAmax > 0x80)) {
                 out.w = int(pw); out.h = int(ph);
-                out.rgba = std::move(px);
+                out.rgba = std::move(px); out.hi = false;
                 return true;
             }
         }
@@ -838,6 +850,7 @@ private:
         auto rd32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= d.size()) std::memcpy(&v, &d[o], 4); return v; };
         out.w = w; out.h = h;
         out.rgba.assign(size_t(w) * size_t(h), 0);
+        std::vector<uint8_t> rawPix(out.rgba.size(), 128);   // alfa cru de cada texel (paleta e CT32), para o out.hi
         const uint32_t base = p.data();
         const bool t8 = p.psm == 0x13 || p.psm == 0x1B, t4 = p.psm == 0x14 || p.psm == 0x24 || p.psm == 0x2C;
         if (t8 || t4) {
@@ -866,13 +879,13 @@ private:
                     if (np >= 256 && ix < np) k = ix;
                 }
                 out.rgba[i] = k < np ? pal[k] : 0;
-                if (k < np) rawAmax = std::max<uint32_t>(rawAmax, palRawA[k]);
+                if (k < np) { rawAmax = std::max<uint32_t>(rawAmax, palRawA[k]); rawPix[i] = palRawA[k]; }
             }
         } else if (p.psm == 0 || p.psm == 1) {
             for (size_t i = 0; i < out.rgba.size(); ++i) {
                 const uint32_t c = rd32(base + 4 * i);
                 out.rgba[i] = (c & 0xFFFFFFu) | ((p.psm == 1 ? 255u : fixA(c >> 24)) << 24);
-                if (p.psm == 0) rawAmax = std::max(rawAmax, c >> 24);
+                if (p.psm == 0) { rawAmax = std::max(rawAmax, c >> 24); rawPix[i] = uint8_t(c >> 24); }
             }
         } else if (p.psm == 2 || p.psm == 0xA) {
             for (size_t i = 0; i < out.rgba.size(); ++i) {
@@ -883,6 +896,10 @@ private:
             }
         } else return false;
         if (!tcc) for (uint32_t &c : out.rgba) c |= 0xFF000000u;
+        else if (rawAmax > 0x80 && (p.psm == 0 || t8 || t4)) {   // alfa cru do GS (o shader multiplica por 255/128)
+            out.hi = true;
+            for (size_t i = 0; i < out.rgba.size(); ++i) out.rgba[i] = (out.rgba[i] & 0xFFFFFFu) | uint32_t(rawPix[i]) << 24;
+        }
         return true;
     }
 
@@ -924,7 +941,7 @@ public:
     ~Renderer() { release(); }
     void release() {
         for (Texture2D &t : gpu_) if (t.id) UnloadTexture(t);
-        gpu_.clear();
+        gpu_.clear(); hiGpu_.clear();
         if (rt_.id) UnloadRenderTexture(rt_);
         rt_ = {};
         for (Texture2D &t : fxGpu_) if (t.id) UnloadTexture(t);
@@ -978,6 +995,20 @@ public:
         const float ln = std::sqrt(L0[0] * L0[0] + L0[1] * L0[1] + L0[2] * L0[2]);
         const float L[3] = {L0[0] / ln, L0[1] / ln, L0[2] / ln};
 
+        // eixos da camera no mundo (frente, direita, cima) e a abertura, para o UV do mapa de ambiente
+        float cf[3] = {cam.target.x - cam.position.x, cam.target.y - cam.position.y, cam.target.z - cam.position.z};
+        {
+            const float l = std::sqrt(cf[0] * cf[0] + cf[1] * cf[1] + cf[2] * cf[2]);
+            for (float &c : cf) c /= std::max(l, 1e-6f);
+        }
+        float cr[3] = {cf[1], -cf[0], 0.f};   // frente x Z
+        {
+            const float l = std::sqrt(cr[0] * cr[0] + cr[1] * cr[1]);
+            for (float &c : cr) c /= std::max(l, 1e-6f);
+        }
+        const float cu[3] = {cr[1] * cf[2] - cr[2] * cf[1], cr[2] * cf[0] - cr[0] * cf[2], cr[0] * cf[1] - cr[1] * cf[0]};   // direita x frente
+        const float tanH = std::tan(fovy * 0.5f * 3.14159265f / 180.f), aspect = float(w) / float(std::max(h, 1));
+
         BeginTextureMode(rt_);
         rlEnableDepthMask();
         ClearBackground(BLANK);
@@ -998,11 +1029,18 @@ public:
                 if (int(h0.abe != 0) != pass) { i += 3; continue; }
                 // corrida de triangulos com o mesmo estado
                 size_t j = i;
-                auto same = [&](const PVtx &q) { return int(q.abe != 0) == pass && q.tex == h0.tex && q.blend == h0.blend && q.aref == h0.aref && q.zmsk == h0.zmsk; };
+                auto same = [&](const PVtx &q) { return int(q.abe != 0) == pass && q.tex == h0.tex && q.blend == h0.blend && q.aref == h0.aref && q.zmsk == h0.zmsk && q.env == h0.env; };
                 while (j + 2 < vs.size() && same(vs[j]) && j - i < 3 * 1500) j += 3;
                 setState(pass ? h0.blend : 0x44, pass != 0, h0.aref, pass && h0.zmsk);
                 rlBegin(RL_TRIANGLES);
                 rlSetTexture(h0.tex >= 0 && size_t(h0.tex) < gpu_.size() ? gpu_[size_t(h0.tex)].id : rlGetTextureIdDefault());
+                // mapa de ambiente: a textura do objeto com CLAMP_1 = 5 (clamp nos dois eixos; as outras repetem)
+                if (h0.tex >= 0 && size_t(h0.tex) < hiGpu_.size() && hiGpu_[size_t(h0.tex)]) {
+                    const float am = 255.f / 128.f;
+                    SetShaderValue(shader_, locAmul_, &am, SHADER_UNIFORM_FLOAT);
+                }
+                if (h0.tex >= 0 && size_t(h0.tex) < gpu_.size())
+                    SetTextureWrap(gpu_[size_t(h0.tex)], h0.env ? TEXTURE_WRAP_CLAMP : TEXTURE_WRAP_REPEAT);
                 for (size_t k = i; k < j; ++k) {
                     if (k % 3 == 0 && vs[k].cull) {
                         const PVtx &a = vs[k], &b = vs[k + 1], &c2 = vs[k + 2];
@@ -1015,7 +1053,24 @@ public:
                     const float lit = (v.nx == 0.f && v.ny == 0.f && v.nz == 0.f) ? 1.f : 0.7f + 0.6f * d;
                     auto ch = [&](uint8_t x) { return uint8_t(std::min(255.f, float(x) * 2.f * lit)); };
                     rlColor4ub(ch(v.r), ch(v.g), ch(v.b), uint8_t(std::min(255, v.a * 2)));
-                    rlTexCoord2f(v.u, v.v);
+                    float tu = v.u, tv = v.v;
+                    if (v.env) {
+                        // ramo 1 do envUv do desenho da luta: s = 0,5 + k e.x + f X/2, t = 0,5 - k e.y + f Y/2 (X, Y em -1..1 na vista, Y
+                        // para cima; e = normal nos eixos direito/baixo da camera; f = 1 - 0,05 |k|)
+                        const float dx = v.x - cam.position.x, dy = v.y - cam.position.y, dz = v.z - cam.position.z;
+                        const float xe = dx * cr[0] + dy * cr[1] + dz * cr[2], ye = dx * cu[0] + dy * cu[1] + dz * cu[2];
+                        const float ze = dx * cf[0] + dy * cf[1] + dz * cf[2];
+                        if (ze > 1e-3f) {
+                            const float f = 1.f - 0.05f * std::fabs(v.envK);
+                            // a normal crua do jogo e int8 (127 = 1,0) e o envUv a divide por 4096: o comprimento dela ali e 127/4096
+                            constexpr float kN = 127.f / 4096.f;
+                            const float ex = v.envK * kN * (v.nx * cr[0] + v.ny * cr[1] + v.nz * cr[2]);
+                            const float ey = v.envK * kN * -(v.nx * cu[0] + v.ny * cu[1] + v.nz * cu[2]);
+                            tu = 0.5f + ex + f * 0.5f * xe / (ze * tanH * aspect);
+                            tv = 0.5f - ey + f * 0.5f * ye / (ze * tanH);
+                        }
+                    }
+                    rlTexCoord2f(tu, tv);
                     rlVertex3f(v.x, v.y, v.z);
                 }
                 rlEnd();
@@ -1063,6 +1118,8 @@ private:
         const float mf = float(mode), ar = float(aref);
         SetShaderValue(shader_, locMode_, &mf, SHADER_UNIFORM_FLOAT);
         SetShaderValue(shader_, locAref_, &ar, SHADER_UNIFORM_FLOAT);
+        const float am = 1.f;
+        SetShaderValue(shader_, locAmul_, &am, SHADER_UNIFORM_FLOAT);   // o desenho do monstro o troca depois por textura (hiGpu_)
     }
 
     void upload(const Model &m) {
@@ -1071,9 +1128,10 @@ private:
             static const char *fs =
                 "#version 330\n"
                 "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
-                "uniform float mode; uniform float aref; uniform float gain; out vec4 finalColor;\n"
+                "uniform float mode; uniform float aref; uniform float gain; uniform float amul; out vec4 finalColor;\n"
                 "void main() {\n"
-                "  vec4 c = texture(texture0, fragTexCoord) * fragColor * colDiffuse;\n"
+                "  vec4 t = texture(texture0, fragTexCoord); t.a *= amul;\n"   // amul 255/128: textura com o alfa cru do GS (TexImage::hi)
+                "  vec4 c = t * fragColor * colDiffuse;\n"
                 "  c.rgb *= gain;\n"
                 "  if (aref >= 0.0 && c.a * 128.0 <= aref) discard;\n"
                 "  if (mode > 2.5) finalColor = vec4(c.rgb, 1.0);\n"
@@ -1085,11 +1143,12 @@ private:
             locMode_ = GetShaderLocation(shader_, "mode");
             locAref_ = GetShaderLocation(shader_, "aref");
             locGain_ = GetShaderLocation(shader_, "gain");
+            locAmul_ = GetShaderLocation(shader_, "amul");
             setGain(1.f);
         }
         if (gen_ == m.gen() && gpu_.size() == m.textures().size()) return;
         for (Texture2D &t : gpu_) if (t.id) UnloadTexture(t);
-        gpu_.clear();
+        gpu_.clear(); hiGpu_.clear();
         gen_ = m.gen();
         for (const TexImage &ti : m.textures()) {
             Image img{const_cast<uint32_t *>(ti.rgba.data()), ti.w, ti.h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
@@ -1097,6 +1156,7 @@ private:
             SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
             SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
             gpu_.push_back(t);
+            hiGpu_.push_back(ti.hi ? 1 : 0);
         }
     }
 
@@ -1104,7 +1164,8 @@ private:
     std::vector<Texture2D> gpu_;
     RenderTexture2D rt_{};
     Shader shader_{};
-    int locMode_ = -1, locAref_ = -1, locGain_ = -1;
+    int locMode_ = -1, locAref_ = -1, locGain_ = -1, locAmul_ = -1;
+    std::vector<uint8_t> hiGpu_;   // gpu_[i] tem o alfa cru do GS (TexImage::hi)
     const FxTextures *fx_ = nullptr;
     std::vector<Texture2D> fxGpu_;   // [0] Fireball, [1..5] flare (texInfo 15..19)
     using Part = flame::Part;

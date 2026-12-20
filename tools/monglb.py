@@ -181,9 +181,13 @@ class Exporter:
                 attrs["WEIGHTS_0"] = g.accessor("f", 4, [k[4][1] for k in index])
             ctype, fmt = (5123, "H") if len(index) < 65536 else (5125, "I")
             prims.append({"attributes": attrs, "indices": g.accessor(fmt, 1, idx, ctype=ctype, target=34963),
-                          "material": self.mat(node, slot, md.abe, self.gs_of.get(node))})
+                          "material": self.mat(node, slot, md.abe, self.gs_of.get(node), self._env_extras(node, slot))})
             self.stats["triangulos"] += len(tris)
         return prims
+
+    def _env_extras(self, node, slot):
+        """Mapa de ambiente do objeto (gltf.env_extras): extras.env do material."""
+        return gltf.env_extras(self.img, node, slot)
 
     def weights(self, v, joint_of):
         """Os 3 ossos do vertice (Scene::skinVertex: w1 = w, w2 = frac(w*2048), w3 = resto) -> (joints[4], pesos[4])."""

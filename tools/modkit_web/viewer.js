@@ -21,16 +21,94 @@ function gameMaterial(m) {
   const n = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors, transparent: m.transparent, alphaTest: m.alphaTest,
                                             side: m.side, depthWrite: m.depthWrite, opacity: m.opacity, name: m.name });
   if (n.map) n.map.colorSpace = THREE.NoColorSpace;
-  n.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', GAME_NORMALS); };
-  n.customProgramCacheKey = () => 'gameNormals';
+  // The game's blended layers (ABE) sit on the same surface as the opaque body under them and win the depth test by being drawn
+  // after it (ZTST passes on equal); the depth buffer here only has its precision, so they flicker against the body (the
+  // transparent layers of Goliath Prime over the chrome). Pulled slightly toward the camera, and they never write depth (the
+  // game's ZMSK; GLTFLoader already leaves depthWrite off for BLEND).
+  if (m.transparent) {
+    n.polygonOffset = true;
+    n.polygonOffsetFactor = -2;
+    n.polygonOffsetUnits = -4;
+    n.depthWrite = false;
+  }
+  // Environment map (extras.env = the weight k, from monglb.py; the chrome of Goliath Prime): the game draws the object's own texture
+  // with a UV from the normal and the screen position (Scene::envUv, branch 1): s = 0.5 + k n.x + f X/2, t = 0.5 + k n.y + f Y/2,
+  // n the normal in view space (x right, y up), X and Y the vertex on the screen (-1..1), f = 1 - 0.05 |k|; clamped, not repeated.
+  // (the game's raw normal is int8, 127 = 1.0, and envUv divides it by 4096: its length there is 127/4096, so k n is about +-0.5)
+  const ke = m.userData && typeof m.userData.env === 'number' ? m.userData.env : 0;
+  const k = ke * 127 / 4096;
+  if (k && n.map) {
+    n.map = n.map.clone();
+    n.map.colorSpace = THREE.NoColorSpace;
+    n.map.wrapS = n.map.wrapT = THREE.ClampToEdgeWrapping;
+    n.map.needsUpdate = true;
+  }
+  // Raw GS alpha in the texture (extras.alphaHi, tools/gltf.py: 0xFF = 2.0, the dirt layers of Goliath Prime): back to As = a / 128
+  const hiA = !!(m.userData && m.userData.alphaHi);
+  n.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', GAME_NORMALS);
+    if (hiA) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\ndiffuseColor.a *= 1.9922;\n#endif');
+    if (k && n.map)
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' +
+        '#ifdef USE_MAP\n{ vec3 en = normalize(transformedNormal); vec2 sp = gl_Position.xy / gl_Position.w; float ef = 1.0 - 0.05 * abs(' + ke.toFixed(4) + ');\n' +
+        'vMapUv = vec2(0.5 + ' + k.toFixed(4) + ' * en.x + ef * 0.5 * sp.x, 0.5 + ' + k.toFixed(4) + ' * en.y + ef * 0.5 * sp.y); }\n#endif');
+  };
+  n.customProgramCacheKey = () => 'gameNormals' + (k && n.map ? 'Env' + k : '') + (hiA ? 'Hi' : '');
   m.dispose();
   return n;
 }
 export function gameLook(root) {
+  const flares = [];
   root.traverse(o => {
     if (o.isMesh && o.material) o.material = Array.isArray(o.material) ? o.material.map(gameMaterial) : gameMaterial(o.material);
+    if (o.userData && o.userData.fx && o.userData.fx.type === 'flare') flares.push(o);
   });
+  for (const o of flares) o.add(flareSprite(o.userData.fx));
   return root;
+}
+
+// The lens flare of a HierLight (the eye of Goliath Prime): the game draws 18 textured sprites along the line to the screen's
+// center (native/wotm_model.hpp drawFlares); this is the main glow only, additive, over everything, in the light's color. A
+// directional light (flags & 8, extras.fx.d or the node's +Y) fades out as the eye turns away: k = max(cos, 0) + beamWidth - 1.
+let flareTex = null;
+function flareTexture() {
+  if (flareTex) return flareTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.12, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.28)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  flareTex = new THREE.CanvasTexture(c);
+  flareTex.colorSpace = THREE.NoColorSpace;
+  return flareTex;
+}
+function flareSprite(fx) {
+  const rgb = fx.rgb || [1, 1, 1];
+  const mat = new THREE.SpriteMaterial({ map: flareTexture(), color: new THREE.Color(rgb[0], rgb[1], rgb[2]), blending: THREE.AdditiveBlending,
+                                         depthTest: false, depthWrite: false, transparent: true });
+  const s = new THREE.Sprite(mat);
+  const size = 6 * Math.sqrt(Math.max(fx.intensity || 100, 1));   // ~100 game units across for the eye (intensity 300)
+  s.scale.set(size, size, 1);
+  s.renderOrder = 999;
+  const dir = fx.d ? new THREE.Vector3(fx.d[0], fx.d[1], fx.d[2]).normalize() : new THREE.Vector3(0, 1, 0);
+  const wp = new THREE.Vector3(), wd = new THREE.Vector3();
+  s.onBeforeRender = (_r, _s, cam) => {
+    let k = 1;
+    if ((fx.flags & 8) && fx.beamWidth) {
+      s.parent.getWorldPosition(wp);
+      wd.copy(dir).transformDirection(fx.d ? s.parent.parent ? s.parent.parent.matrixWorld : new THREE.Matrix4() : s.parent.matrixWorld);
+      const rel = wp.clone().sub(cam.position).normalize();
+      const dot = -wd.dot(rel);
+      k = (((fx.flags & 0x10) ? Math.abs(dot) : Math.max(dot, 0)) + fx.beamWidth - 1) / fx.beamWidth;
+    }
+    mat.opacity = Math.max(0, Math.min(1, k));
+  };
+  return s;
 }
 function gameLight(cam, yawDeg = 35, pitchDeg = 8) {
   const YAW = THREE.MathUtils.degToRad(yawDeg), PITCH = THREE.MathUtils.degToRad(pitchDeg);

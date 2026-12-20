@@ -94,6 +94,16 @@ def to_y_up(p):
     return (p[0], p[2], -p[1])
 
 
+def env_extras(img, node, slot):
+    """Mapa de ambiente (flag 0x2 de +0xC sem o 0x4, com textura: o cromado do Goliath Prime): o viewer calcula o UV da textura pela
+    normal e pela posicao na tela como o Scene::envUv do nativo (ramo 1); extras.env = envMapWeight (+0x5C; 0 = 16). None sem ele."""
+    f = img.u16(node + 0xC)
+    if slot == ngp.SLOT_NOTEX or not (f & 2) or (f & 4) or not img.u16(node + 0x50):
+        return None
+    k = img.f32(node + 0x5C)
+    return {"env": k if k else 16.0}
+
+
 class Materials:
     """Um material por (textura do slot da secao, TEX0, mistura), com a imagem do tex.Library embutida no .glb."""
 
@@ -135,6 +145,14 @@ class Materials:
             im = lib.image(key[1], key[2], hi=self.raw)
             if im is not None and self.raw and not tex.tex0_fields(key[2])["tcc"]:
                 im = (im[0], im[1], [(r, gg, b, 0x80) for (r, gg, b, _a) in im[2]])   # TCC = 0: At = 1,0
+            if blend and not self.raw and tex.tex0_fields(key[2])["tcc"]:
+                # Camada com mistura de textura com alfa cru acima de 0x80 (a sujeira do Goliath Prime: ate 0xFF = 2,0; com o alfa do
+                # vertice, As chega perto de 1): o alfa do PNG satura em 1,0 e corta a camada pela metade. Aqui o PNG leva o alfa cru
+                # (0xFF = 2,0) e extras.alphaHi diz ao viewer para multiplicar por 255/128.
+                hiim = lib.image(key[1], key[2], hi=True)
+                if hiim is not None and max(a for (_r, _g, _b, a) in hiim[2]) > 0x80:
+                    im = hiim
+                    m.setdefault("extras", {})["alphaHi"] = True
             if im is None:
                 stats["sem_textura"] += 1
                 m["name"] = "tex%d_nao_achada" % key[1]
@@ -223,7 +241,7 @@ def export(ngp_path, out, lod=99, skinned=False, tex_path=None, rtx_path=None, u
                 attrs["TEXCOORD_0"] = g.accessor("f", 2, [k[2] for k in index])
             ctype, fmt = (5123, "H") if len(index) < 65536 else (5125, "I")
             prims.append({"attributes": attrs, "indices": g.accessor(fmt, 1, idx, ctype=ctype, target=34963),
-                          "material": material(node, slot, md.abe)})
+                          "material": material(node, slot, md.abe, None, env_extras(img, node, slot))})
             stats["triangulos"] += len(tris)
         g.j["meshes"].append({"name": "obj_%x" % node, "primitives": prims})
         g.j["nodes"].append({"name": "obj_%x" % node, "mesh": len(g.j["meshes"]) - 1})
@@ -233,6 +251,19 @@ def export(ngp_path, out, lod=99, skinned=False, tex_path=None, rtx_path=None, u
     if items is not None:   # pose montada pelo tools/pose.py: (OBJECT, matriz, instancia)
         for node, mtx, ctx in items:
             visit(node, mtx, ctx)
+        # Luzes com lens flare (HierLight op 5, flags isOn 1 + hasLensFlare 2: o olho do Goliath Prime): um no com extras.fx como os
+        # "fx_<no>" do tools/monglb.py, na posicao da luz; extras.fx.d = o feixe (so com a luz direcional, flags & 8) no mundo do glTF
+        for n, m in getattr(items, "lights", ()):
+            fl = img.u32(n + 4)
+            if not (fl & 1) or not (fl & 2):
+                continue
+            p = to_y_up(ngp.xform(m, (img.f32(n + 0x10), img.f32(n + 0x14), img.f32(n + 0x18))))
+            d = [img.f32(n + 0x20), img.f32(n + 0x24), img.f32(n + 0x28)]
+            d = to_y_up(tuple(sum(d[i] * float(m[i][c]) for i in range(3)) for c in range(3)))
+            g.j["nodes"].append({"name": "fx_%x" % n, "translation": [float(c) for c in p],
+                                 "extras": {"fx": {"type": "flare", "flags": fl, "intensity": img.f32(n + 8), "beamWidth": img.f32(n + 0x3C),
+                                                   "rgb": [img.f32(n + 0x30 + 4 * c) for c in range(3)], "d": [float(c) for c in d]}}})
+            g.j["scenes"][0]["nodes"].append(len(g.j["nodes"]) - 1)
     else:
         for r in img.roots():
             ngp.walk(img, r, visit, lod=lod)
