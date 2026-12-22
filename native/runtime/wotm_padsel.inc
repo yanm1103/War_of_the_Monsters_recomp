@@ -1948,6 +1948,17 @@ static void transitionHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtim
         // ainda constava como saindo recomeca
         if (rd32(rdram, wotm::sym::screenFirstPass) && cur == 6 && g_multi && (!g_selOn || g_selLeaving))
             selectBegin(rdram);
+        // a selecao de 1 e 2 jogadores ja trocou de tela: esta saindo. Quem marca e o soloExit, na saida da funcao da tela, mas o agendador
+        // pode interromper essa funcao no quadro da troca e o gancho nao ve o fim dela: a selecao ficava por cima da tela seguinte e da luta
+        if (g_solo && !g_selOn && cur != g_solo)
+        {
+            g_soloLeaving = true;
+            if (cur == 0x63)   // carga: sem fade, e nenhuma tela depois dela para limpar
+            {
+                g_uiAlpha = 0.f;
+                publish(rdram);
+            }
+        }
         // telas 3 e 6 de 1 e 2 jogadores: a selecao do jogo vista no telao
         if (rd32(rdram, wotm::sym::screenFirstPass) && (cur == 3 || cur == 7 || cur == 18 || cur == 19 || (cur == 6 && !g_multi)) && soloEnabled() &&
             (g_solo != cur || g_soloLeaving))
