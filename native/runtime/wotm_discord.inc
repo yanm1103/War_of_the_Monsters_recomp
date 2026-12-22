@@ -1,4 +1,4 @@
-// wotm_discord.inc: o que o cartao do Discord mostra (NATIVE.md, "Discord Rich Presence"; opcao DISCORD STATUS da aba FEATURES,
+// wotm_discord.inc: o que o cartao do Discord mostra (NATIVE.md, "Discord Rich Presence"; opcao DISCORD RICH PRESENCE da aba FEATURES,
 // WOTM_DISCORD). Le o Shell da RAM na thread do EE, uma vez por segundo, e entrega ao wotm_discord.hpp, que fala com o Discord.
 // Incluido pelo wotm_overrides.cpp depois dos modos (arcade, last monster standing, treino) e do wotm_save.inc (nomes).
 #include "../wotm_discord.hpp"

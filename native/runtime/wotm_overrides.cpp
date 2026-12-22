@@ -132,7 +132,7 @@ WotmFreeCamPose g_wotmFreeCamPose;
 #include "wotm_arcade.inc"
 // Last monster standing: todos contra todos com X renascimentos cada (linha LAST MONSTER STANDING do menu, WOTM_LMS)
 #include "wotm_lms.inc"
-// Cartao do Discord (opcao DISCORD STATUS, WOTM_DISCORD): modo, monstros e fase
+// Cartao do Discord (opcao DISCORD RICH PRESENCE, WOTM_DISCORD): modo, monstros e fase
 #include "wotm_discord.inc"
 
 namespace
