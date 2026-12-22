@@ -134,6 +134,8 @@ WotmFreeCamPose g_wotmFreeCamPose;
 #include "wotm_lms.inc"
 // Cartao do Discord (opcao DISCORD RICH PRESENCE, WOTM_DISCORD): modo, monstros e fase
 #include "wotm_discord.inc"
+// RetroAchievements (WOTM_RA=1, prototipo)
+#include "wotm_ra.inc"
 
 namespace
 {
@@ -1226,6 +1228,7 @@ namespace
         {
             wotm_save::poll(rdram);   // tokens e destraves que mudaram fora de uma gravacao vao para o save.json
             wotm_discord::poll(rdram);
+            wotm_ra::poll(rdram);
             const uint32_t ra = GPR_U32(ctx, 31);
             if (g_fieldLog)
             {
@@ -3381,6 +3384,7 @@ void wotmInstallOverrides(PS2Runtime &runtime, const std::string &elfPath)
     wotmArmyInstall(runtime);   // antes do treino: o takeHit dele fica por fora
     wotmTrainingInstall(runtime);   // por ultimo: o gancho mais de fora do update/takeHit/takeDamage (ve o dano que as trapacas deixam)
     wotm_discord::install(runtime);
+    wotm_ra::install();
     wotmArcadeInstall(runtime);   // depois de tudo: o userintMain dele fica por fora do da WOTM_MATCH e das fases custom
     wotmLmsInstall(runtime);   // depois do arcade: os ganchos de fim de luta dele ficam por fora
     if (g_minRate > 0)
