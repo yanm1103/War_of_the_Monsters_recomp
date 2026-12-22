@@ -10,7 +10,7 @@ namespace wotm::popup
 enum Pos { Top, TopRight, BottomRight, BottomLeft, kPositions };
 enum Fx { Slide, Fade, kEffects };
 constexpr float kIn = 0.35f, kOut = 0.35f;   // segundos para entrar e para sair
-constexpr float kWidth = 0.75f;              // largura do pop-up, em alturas do quadro
+constexpr float kTextW = 0.58f;              // largura maxima, em alturas do quadro (a de um pop-up com a descricao)
 
 // Quanto do pop-up aparece (0 a 1) no instante t, ficando `hold` segundos parado
 inline float shown(float t, float hold)

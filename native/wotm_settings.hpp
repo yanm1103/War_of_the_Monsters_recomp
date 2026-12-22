@@ -68,6 +68,7 @@ enum Key
     RaSound,      // pop-up de conquista (wotm_rapopup.inc): som, kRaSoundNames
     RaPos,        // onde ele aparece: kRaPosNames, na ordem de wotm::popup::Pos
     RaFx,         // como entra e sai: kRaFxNames, na ordem de wotm::popup::Fx
+    RaText,       // com a descricao da conquista (0: so o titulo, pop-up menor)
     kKeys
 };
 
@@ -79,9 +80,10 @@ inline constexpr const char *kEnv[kKeys] = {"WOTM_RES",        "WOTM_ASPECT",   
                                             "WOTM_ARMY",       "WOTM_ARMY_TRIGGER", "WOTM_ARMY_EVERY", "WOTM_ARMY_CHAOS", "WOTM_ARMY_WAVE",
                                             "WOTM_ARMY_FFA",   "WOTM_ARMY_ELIM",   "WOTM_ARMY_ENDURANCE", "WOTM_ARMY_TRAINING",
                                             "WOTM_HIDEHUD",    "WOTM_DPADTARGET", "WOTM_ARCADE_CPUS", "WOTM_LMS_RESPAWNS", "WOTM_VERSUSWINS",
-                                            "WOTM_CURSOR",     "WOTM_DISCORD",    "WOTM_RA_SOUND",    "WOTM_RA_POSITION", "WOTM_RA_EFFECT"};
+                                            "WOTM_CURSOR",     "WOTM_DISCORD",    "WOTM_RA_SOUND",    "WOTM_RA_POSITION", "WOTM_RA_EFFECT",
+                                            "WOTM_RA_DESCRIPTION"};
 inline constexpr int kDefault[kKeys] = {720, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 5, 0, 100, 0, 0, 1, 0, 1, 1,
-                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0};
+                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0, 0};
 inline constexpr const char *kPromptNames[] = {"auto", "original", "keyboard", "xbox", "playstation", "nintendo"};
 inline constexpr int kPromptStyles = 6;
 enum PromptStyle { PromptAuto, PromptOriginal, PromptKeyboard, PromptXbox, PromptPs, PromptNintendo };
@@ -109,7 +111,7 @@ inline constexpr float kAspectRatio[] = {0.f, 4.f / 3.f, 16.f / 9.f, 16.f / 10.f
 inline constexpr int kAspects = 6;
 
 inline std::atomic<int> g_val[kKeys] = {720, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 5, 0, 100, 0, 0, 1, 0, 1, 1,
-                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0};
+                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0, 0};
 // Primeira execucao de um jogador (sem settings.ini, com o arquivo ligado): por cima do kDefault, que segue valendo para os testes
 // (lote e corpus rodam com WOTM_SETTINGS=0), tela cheia sem borda, lock-on alternado, barras dos inimigos, narrador com o grito do
 // monstro e a resolucao do monitor (Res fica pendente ate a janela existir: resolveFirstRunRes, wotm_live.inc). Decisao do dono.

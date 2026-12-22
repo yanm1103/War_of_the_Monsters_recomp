@@ -1570,7 +1570,7 @@ namespace wotm_levelsel { bool resolveRandom(uint8_t *rdram); }   // wotm_levels
 #include "wotm_menufont.inc"   // palavras da lista do menu com as letras do jogo (antes do wotm_mainmenu.inc)
 #include "wotm_rumble.inc"   // vibracao dos gamepads por XInput (antes do wotm_mainmenu.inc, que a instala)
 #include "wotm_mainmenu.inc"
-#include "wotm_rapopup.inc"   // pop-up de conquista (depois do wotm_mainmenu.inc: texto)
+#include "wotm_rapopup.inc"   // pop-up de conquista (depois do wotm_mainmenu.inc)
 #include "wotm_optscreen.inc"   // tela de opcoes do jogo com o texto redesenhado (depois do wotm_mainmenu.inc)
 #include "wotm_pausemenu.inc"   // menu de pausa: sem o CONTROL SCHEME, com mouse
 #include "wotm_legend.inc"   // legenda de baixo e dica grande dos menus nativos (depois do wotm_optscreen.inc: fonte)
@@ -2141,7 +2141,10 @@ static bool wotmDrawNative(const uint8_t *rdram)
         // painel na pausa da luta: o atlas do ultimo quadro com texto (com o painel aberto o jogo nao escreve a lista da pausa)
         wotm_mainmenu::renderPauseUi(S.scene, ram, wotm_photo::fontTex0(S.scene.text));
         wotm_optscreen::renderUi();
-        wotm_rapopup::prepare(S.scene, ram, wotm_photo::fontTex0(S.scene.text));
+        {
+            const float k = std::min(static_cast<float>(GetScreenWidth()) / RW, static_cast<float>(GetScreenHeight()) / RH);   // o dst do fim do quadro
+            wotm_rapopup::prepare(RW * k, RH * k);
+        }
         if (wotm_legend::g_n)   // legenda nativa no lugar da do jogo (wotm_legend.inc): sem os icones de botao dele
         {
             S.scene.overlay.clear();

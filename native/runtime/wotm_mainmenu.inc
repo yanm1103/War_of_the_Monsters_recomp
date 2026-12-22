@@ -202,7 +202,7 @@ static int g_tab = TabVideo;
 static int g_optSel[kTabs] = {};
 constexpr int kVisRows = 7;   // linhas do painel que cabem; a aba CONTROLS rola
 // aba VIDEO: linhas mais baixas e juntas, as 9 ao lado da previa da opcao (panelLayout, wotm_preview.hpp)
-static int visRows(int tab) { return tab == TabVideo ? 9 : tab == TabRa ? 8 : kVisRows; }
+static int visRows(int tab) { return tab == TabVideo || tab == TabRa ? 9 : kVisRows; }
 
 // Aba CONTROLS: as opcoes da aba (teclado separado, icones, confirmar nos menus, vibracao), qual mapa a lista mostra (teclado ou gamepads), um
 // botao do PS2 por linha e a volta ao padrao
@@ -493,12 +493,13 @@ static int g_gridSel = 0, g_gridTop = 0;   // celula escolhida e primeira fileir
 // Aba ACHIEVEMENTS (RetroAchievements, wotm_ra.h): as linhas mudam com o estado da conta. O usuario e a senha sao digitados no teclado:
 // a janela junta os caracteres (raTypePoll) e a thread do EE atende o fim (raTypeInput). A senha so existe aqui ate o pedido de login.
 namespace ra = wotm_ra;
-enum RaRow { RaNone, RaUser, RaPass, RaLogin, RaAccount, RaUnlocked, RaState, RaSound, RaPos, RaFx, RaTest, RaLogout, kRaRowMax = 8 };
-constexpr Opt kRaOpts[3] = {   // RaSound, RaPos e RaFx: o pop-up de conquista (wotm_rapopup.inc)
+enum RaRow { RaNone, RaUser, RaPass, RaLogin, RaAccount, RaUnlocked, RaState, RaSound, RaPos, RaFx, RaText, RaTest, RaLogout, kRaRowMax = 9 };
+constexpr Opt kRaOpts[4] = {   // RaSound, RaPos, RaFx e RaText: o pop-up de conquista (wotm_rapopup.inc)
     {st::RaSound, "SOUND", "PLAYS A SOUND EFFECT WHEN YOU UNLOCK AN ACHIEVEMENT"},
     {st::RaPos, "POP-UP", "WHERE THE POP-UP SHOWS WHEN YOU UNLOCK AN ACHIEVEMENT"},
-    {st::RaFx, "POP-UP EFFECT", "HOW THE POP-UP COMES IN AND GOES AWAY"}};
-static const Opt *raOpt(int row) { return row >= RaSound && row <= RaFx ? &kRaOpts[row - RaSound] : nullptr; }
+    {st::RaFx, "POP-UP EFFECT", "HOW THE POP-UP COMES IN AND GOES AWAY"},
+    {st::RaText, "DESCRIPTION", "THE POP-UP ALSO SAYS WHAT YOU DID TO EARN IT. OFF KEEPS IT SMALL"}};
+static const Opt *raOpt(int row) { return row >= RaSound && row <= RaText ? &kRaOpts[row - RaSound] : nullptr; }
 static int raSoundId(int v) { return v == 0 ? 8 : v == 1 ? 4 : 0; }   // som do Shell do valor de st::RaSound; 0: nenhum
 static bool raReady()
 {
@@ -514,13 +515,13 @@ static int raRows(int out[kRaRowMax])
     if (!sh.ready)
         out[n++] = RaNone;
     else if (sh.status.state == kRaLoggedOut)
-        out[n++] = RaUser, out[n++] = RaPass, out[n++] = RaLogin, out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaTest;
+        out[n++] = RaUser, out[n++] = RaPass, out[n++] = RaLogin, out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaText, out[n++] = RaTest;
     else
     {
         out[n++] = RaAccount;
         if (sh.status.state == kRaLoggedIn)
             out[n++] = RaUnlocked, out[n++] = RaState;
-        out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaTest;
+        out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaText, out[n++] = RaTest;
         out[n++] = RaLogout;
     }
     return n;
@@ -980,7 +981,7 @@ static void raInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, int 
         raLogin();
     else if (row == RaTest)
     {   // um pop-up de mentira, sem passar pela conta; o som e o do proprio pop-up
-        ra::Unlock u{"TEST ACHIEVEMENT", "THIS IS HOW THE POP-UP LOOKS WHEN YOU UNLOCK AN ACHIEVEMENT", 10, true, {}};
+        ra::Unlock u{"Test Achievement", "This is how the pop-up looks when you unlock an achievement", 10, true, {}};
         ra::Shared &sh = ra::shared();
         std::lock_guard<std::mutex> lk(sh.m);
         std::erase_if(sh.unlocks, [](const ra::Unlock &o) { return o.test; });
@@ -1993,10 +1994,10 @@ static PanelLayout panelLayout(int tab, bool preview, bool training = false)
         return {lineH * kVideoStep, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true,
                 Rectangle{W * 0.665f, mid - bh * 0.5f - 20.f, bw, bh}};
     }
-    if (tab == TabRa && raReady())   // 8 linhas; com a previa, as colunas da VIDEO
+    if (tab == TabRa && raReady())   // 9 linhas; com a previa, as colunas da VIDEO
     {
-        const float step = lineH * 0.87f;
-        if (!preview) return {step, 50.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
+        const float step = lineH * kVideoStep;
+        if (!preview) return {step, 46.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
         const float bw = W * 0.30f, bh = bw * 0.75f, mid = lineH * 5.2f;
         return {step, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true, Rectangle{W * 0.665f, mid - bh * 0.5f, bw, bh}};
     }
@@ -2049,7 +2050,7 @@ static wotm::preview::Kind previewKind(st::Key k)
     case st::Display: return Display;
     case st::Vsync: return Vsync;
     case st::Interp: return Interp;
-    case st::RaPos: case st::RaFx: return Popup;
+    case st::RaPos: case st::RaFx: case st::RaText: return Popup;
     default: return None;   // REFRESH RATE: o jogo continua a 60, nao ha o que mostrar
     }
 }
@@ -2072,6 +2073,7 @@ static wotm::preview::Params previewParams(const Rectangle &box, float frac)
     p.interp = st::on(st::Interp);
     p.popPos = st::get(st::RaPos);
     p.popFx = st::get(st::RaFx);
+    p.popText = st::on(st::RaText);
     p.time = GetTime();
     return p;
 }
