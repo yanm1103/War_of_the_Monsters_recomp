@@ -132,6 +132,8 @@ WotmFreeCamPose g_wotmFreeCamPose;
 #include "wotm_arcade.inc"
 // Last monster standing: todos contra todos com X renascimentos cada (linha LAST MONSTER STANDING do menu, WOTM_LMS)
 #include "wotm_lms.inc"
+// Cartao do Discord (opcao DISCORD STATUS, WOTM_DISCORD): modo, monstros e fase
+#include "wotm_discord.inc"
 
 namespace
 {
@@ -1223,6 +1225,7 @@ namespace
         if (ctx->pc == kSceGsSyncV)
         {
             wotm_save::poll(rdram);   // tokens e destraves que mudaram fora de uma gravacao vao para o save.json
+            wotm_discord::poll(rdram);
             const uint32_t ra = GPR_U32(ctx, 31);
             if (g_fieldLog)
             {
@@ -1625,6 +1628,7 @@ namespace
             wotmCheckLoadEnd(rdram, ctx, runtime);
             if (GPR_U32(ctx, 4) && wotm_training::g_menuArmed.load() && !wotm_training::g_on.exchange(true))   // rtMain(first): a luta comecou
                 std::fprintf(stderr, "[treino] modo treino ligado (luta do TRAINING)\n");
+            wotm_discord::g_fight = true;
             wotm_training::g_inFight = true;   // tambem a volta do RESET POSITIONS (rtMain(0))
             if (GPR_U32(ctx, 4))
             {
@@ -3376,6 +3380,7 @@ void wotmInstallOverrides(PS2Runtime &runtime, const std::string &elfPath)
     wotmElimCostumeInstall(runtime);   // depois das skins e dos customs: o SetPlayerMonster daqui fica por fora
     wotmArmyInstall(runtime);   // antes do treino: o takeHit dele fica por fora
     wotmTrainingInstall(runtime);   // por ultimo: o gancho mais de fora do update/takeHit/takeDamage (ve o dano que as trapacas deixam)
+    wotm_discord::install(runtime);
     wotmArcadeInstall(runtime);   // depois de tudo: o userintMain dele fica por fora do da WOTM_MATCH e das fases custom
     wotmLmsInstall(runtime);   // depois do arcade: os ganchos de fim de luta dele ficam por fora
     if (g_minRate > 0)
