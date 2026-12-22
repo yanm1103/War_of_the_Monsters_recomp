@@ -16,6 +16,7 @@ void (*g_frame)(const char *) = nullptr;
 void (*g_login)(const char *, const char *) = nullptr;
 void (*g_logout)() = nullptr;
 void (*g_status)(WotmRaStatus *) = nullptr;
+int (*g_unlock)(WotmRaUnlock *) = nullptr;
 std::string g_iso, g_dir;   // o disco e a pasta do settings.ini
 
 // Mapa do rcheevos para o PS2: 32 MB de RAM e, logo depois, os 16 KB do scratchpad. O que o jogo carrega acima dos 32 MB (os
@@ -108,6 +109,13 @@ void poll(uint8_t *rdram)
     g_frame(why);
     WotmRaStatus st;
     g_status(&st);
+    static WotmRaUnlock s_u;
+    while (g_unlock(&s_u))
+    {
+        Unlock u{s_u.title, s_u.text, s_u.points, s_u.id >= kRaNoticeId, {s_u.badge, s_u.badge + s_u.badgeSize}};
+        std::lock_guard<std::mutex> lk(sh.m);
+        sh.unlocks.push_back(std::move(u));
+    }
     std::lock_guard<std::mutex> lk(sh.m);
     sh.status = st;
     if (sh.blocked != (why ? why : ""))
@@ -125,7 +133,7 @@ void install()
         return;
     auto get = [m](auto &fn, const char *name) { return (fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(m, name))) != nullptr; };
     if (!(get(g_start, "wotmRaStart") && get(g_login, "wotmRaLogin") && get(g_logout, "wotmRaLogout") && get(g_status, "wotmRaStatus") &&
-          get(g_frame, "wotmRaFrame")))
+          get(g_unlock, "wotmRaUnlock") && get(g_frame, "wotmRaFrame")))
     {
         g_frame = nullptr;
         std::fprintf(stderr, "[ra] wotm_ra.dll de outra versao\n");

@@ -2,8 +2,10 @@
 // (native/ra/wotm_ra.cpp) dividem. NATIVE.md, "RetroAchievements".
 #pragma once
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 extern "C"
 {
@@ -15,12 +17,27 @@ struct WotmRaStatus
     char user[64];
     char error[160];            // ultimo erro, em ingles; vazio sem erro
 };
+constexpr uint32_t kRaNoticeId = 101000000u;   // deste id em diante: avisos do servidor ("Unknown Emulator") no formato de conquista
+struct WotmRaUnlock             // uma conquista desbloqueada (wotmRaUnlock)
+{
+    uint32_t id, points;
+    char title[128], text[384];
+    uint32_t badgeSize;         // PNG do emblema; 0: nao chegou
+    uint8_t badge[128 * 1024];
+};
 }
 
 namespace wotm_ra
 {
 enum Request { kNone, kLogin, kLogout };
-// Tudo na thread do EE (panelInput e poll), menos as leituras do desenho: por isso o mutex
+struct Unlock
+{
+    std::string title, text;
+    uint32_t points = 0;
+    bool notice = false;        // aviso do servidor deles (kRaNoticeId), nao uma conquista
+    std::vector<uint8_t> badge;
+};
+// Tudo na thread do EE (panelInput e poll), menos as leituras do desenho e a fila do pop-up: por isso o mutex
 struct Shared
 {
     std::mutex m;
@@ -28,6 +45,7 @@ struct Shared
     WotmRaStatus status{};
     std::string blocked;        // por que as conquistas estao paradas (ingles, maiusculas); vazio: valendo
     Request request = kNone;    // pedido do painel, atendido no proximo quadro
+    std::deque<Unlock> unlocks;   // conquistas esperando o pop-up (a janela tira, wotm_rapopup.inc)
     std::string user, password;   // do kLogin; a senha e apagada assim que vai para a DLL
 };
 inline Shared &shared()

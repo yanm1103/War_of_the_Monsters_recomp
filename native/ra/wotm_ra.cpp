@@ -11,8 +11,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -136,11 +138,35 @@ ULONGLONG g_retryAt = 0;       // sem resposta do servidor no login guardado: ho
 
 uint32_t readMemory(uint32_t a, uint8_t *out, uint32_t n, rc_client_t *) { return g_read(a, out, n); }
 
+// Conquistas esperando o emblema (baixado numa thread) antes de ir para o pop-up; sem ele em 2 s, vao sem
+struct Pending
+{
+    std::string title, text;
+    uint32_t id, points;
+    ULONGLONG until;
+    std::shared_ptr<Reply> badge;   // status 0 ate a resposta chegar; protegido por g_m
+};
+std::deque<Pending> g_unlocks;
+void queueUnlock(const rc_client_achievement_t *a)
+{
+    auto badge = std::make_shared<Reply>();
+    badge->status = 0;
+    g_unlocks.push_back({a->title, a->description, a->id, a->points, GetTickCount64() + 2000, badge});
+    std::thread([badge, url = std::string(a->badge_url ? a->badge_url : "")] {
+        Reply r = http(url, "", "");
+        std::lock_guard<std::mutex> lk(g_m);
+        *badge = std::move(r);
+    }).detach();
+}
+
 void onEvent(const rc_client_event_t *e, rc_client_t *)
 {
     if (e->type == RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED)
+    {
+        queueUnlock(e->achievement);
         std::fprintf(stderr, "[ra] CONQUISTA %u: %s (%u) - %s\n", e->achievement->id, e->achievement->title, e->achievement->points,
                      e->achievement->description);
+    }
     else if (e->type == RC_CLIENT_EVENT_SERVER_ERROR)
         std::fprintf(stderr, "[ra] erro do servidor: %s\n", e->server_error->error_message);
 }
@@ -174,6 +200,13 @@ void onLoad(int result, const char *error, rc_client_t *c, void *)
     std::fprintf(stderr, "[ra] %u conquistas, %u sem suporte; espectador %d, hardcore %d\n", n, off,
                  rc_client_get_spectator_mode_enabled(c), rc_client_get_hardcore_enabled(c));
     g_loaded = true;
+    if (const char *t = std::getenv("WOTM_RA_POPUPTEST"))   // testes: o pop-up destas conquistas (ids separados por virgula)
+        for (char *end = nullptr; *t; t = *end == ',' ? end + 1 : end)
+        {
+            const rc_client_achievement_t *a = rc_client_get_achievement_info(c, std::strtoul(t, &end, 10));
+            if (end == t) break;
+            if (a) queueUnlock(a);
+        }
 }
 
 void onLogin(int result, const char *error, rc_client_t *c, void *withPassword)
@@ -292,6 +325,27 @@ extern "C" __declspec(dllexport) void wotmRaStatus(WotmRaStatus *out)
         out->unlocked = s.num_unlocked_achievements;
         out->total = s.num_core_achievements;
     }
+}
+
+// A proxima conquista para o pop-up: 1 e preenche out, ou 0 (nenhuma, ou o emblema da primeira ainda esta a caminho)
+extern "C" __declspec(dllexport) int wotmRaUnlock(WotmRaUnlock *out)
+{
+    if (g_unlocks.empty())
+        return 0;
+    const Pending &p = g_unlocks.front();
+    {
+        std::lock_guard<std::mutex> lk(g_m);
+        if (!p.badge->status && GetTickCount64() < p.until)
+            return 0;
+        out->badgeSize = p.badge->status == 200 && p.badge->body.size() <= sizeof out->badge ? uint32_t(p.badge->body.size()) : 0;
+        std::memcpy(out->badge, p.badge->body.data(), out->badgeSize);
+    }
+    out->id = p.id;
+    out->points = p.points;
+    std::snprintf(out->title, sizeof out->title, "%s", p.title.c_str());
+    std::snprintf(out->text, sizeof out->text, "%s", p.text.c_str());
+    g_unlocks.pop_front();
+    return 1;
 }
 
 // Uma vez por quadro. blocked: por que as conquistas estao paradas (as condicoes nao andam); nullptr: valendo

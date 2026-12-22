@@ -1570,6 +1570,7 @@ namespace wotm_levelsel { bool resolveRandom(uint8_t *rdram); }   // wotm_levels
 #include "wotm_menufont.inc"   // palavras da lista do menu com as letras do jogo (antes do wotm_mainmenu.inc)
 #include "wotm_rumble.inc"   // vibracao dos gamepads por XInput (antes do wotm_mainmenu.inc, que a instala)
 #include "wotm_mainmenu.inc"
+#include "wotm_rapopup.inc"   // pop-up de conquista (depois do wotm_mainmenu.inc: texto)
 #include "wotm_optscreen.inc"   // tela de opcoes do jogo com o texto redesenhado (depois do wotm_mainmenu.inc)
 #include "wotm_pausemenu.inc"   // menu de pausa: sem o CONTROL SCHEME, com mouse
 #include "wotm_legend.inc"   // legenda de baixo e dica grande dos menus nativos (depois do wotm_optscreen.inc: fonte)
@@ -2140,6 +2141,7 @@ static bool wotmDrawNative(const uint8_t *rdram)
         // painel na pausa da luta: o atlas do ultimo quadro com texto (com o painel aberto o jogo nao escreve a lista da pausa)
         wotm_mainmenu::renderPauseUi(S.scene, ram, wotm_photo::fontTex0(S.scene.text));
         wotm_optscreen::renderUi();
+        wotm_rapopup::prepare(S.scene, ram, wotm_photo::fontTex0(S.scene.text));
         if (wotm_legend::g_n)   // legenda nativa no lugar da do jogo (wotm_legend.inc): sem os icones de botao dele
         {
             S.scene.overlay.clear();
@@ -2338,6 +2340,7 @@ static bool wotmDrawNative(const uint8_t *rdram)
     BeginBlendMode(BLEND_CUSTOM);
     DrawTexturePro(S.rts[S.cur].texture, src, dst, Vector2{0.f, 0.f}, 0.f, WHITE);
     EndBlendMode();
+    wotm_rapopup::draw(dst);
 
     {   // contador de FPS (desligado ao abrir; F3 liga/desliga): "jogo" = quadros do jogo por segundo (g_frame, 0x6F7E38); "tela" = desenhos nativos por segundo
         static bool show = false;

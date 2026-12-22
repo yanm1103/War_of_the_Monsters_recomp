@@ -13,6 +13,8 @@
 //     momentos diferentes).
 //   - Interp (INTERPOLATE FRAMES): a cena andando de lado, mais rapido; desligada, a camera anda em degraus de 30 por segundo,
 //     ligada, continua (ilustracao: no jogo e 60 contra a taxa do monitor; o menu redesenha a 60, que basta para ver a diferenca).
+//   - Popup (POP-UP e POP-UP EFFECT, aba ACHIEVEMENTS): o monitor com a cena e o pop-up de conquista entrando e saindo na
+//     posicao e com o efeito escolhidos (wotm_popup.hpp, a conta do pop-up de verdade), um pouco maior para se ver.
 // Thread da janela: prepare() fora de qualquer BeginTextureMode (desenha nas texturas proprias), draw() dentro do do painel.
 #pragma once
 
@@ -24,10 +26,11 @@
 #include "raylib.h"
 #include "rlgl.h"
 #include "wotm_msaa.hpp"
+#include "wotm_popup.hpp"
 
 namespace wotm::preview
 {
-enum Kind { None, Sharpness, Filter, Aspect, Display, Vsync, Interp };
+enum Kind { None, Sharpness, Filter, Aspect, Display, Vsync, Interp, Popup };
 
 struct Params
 {
@@ -42,6 +45,7 @@ struct Params
     float monAspect = 16.f / 9.f;
     bool vsync = true;
     bool interp = false;        // INTERPOLATE FRAMES
+    int popPos = 0, popFx = 0;  // wotm::popup::Pos e Fx
     double time = 0.0;
 };
 
@@ -106,6 +110,28 @@ public:
             applyFilter(0);
             BeginTextureMode(win_);
             drawWorld(streetCamera(0.f), 0);
+            EndTextureMode();
+            break;
+        }
+        case Popup:
+        {
+            Rectangle mon, pic;
+            layoutScreen(k, p, Rectangle{0.f, 0.f, boxW, boxH}, mon, pic);
+            const int h = std::clamp(int(std::lround(p.boxScreenRows)), 64, 720), w = std::max(8, int(std::lround(h * pic.width / pic.height)));
+            ensureRt(win_, w, h, TEXTURE_FILTER_BILINEAR);
+            applyFilter(0);
+            if (p.popPos != popPos_ || p.popFx != popFx_ || p.time - popSeen_ > 0.5)   // trocou a opcao ou voltou a linha: do comeco
+                popT0_ = p.time, popPos_ = p.popPos, popFx_ = p.popFx;
+            popSeen_ = p.time;
+            constexpr float hold = 1.8f, gap = 0.6f;
+            const float t = float(std::fmod(p.time - popT0_, double(popup::length(hold) + gap)));
+            BeginTextureMode(win_);
+            drawWorld(streetCamera(0.f), 0);
+            rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD);
+            BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+            const float pw = popup::kWidth * 1.15f * float(h), ph = pw * 0.2f;
+            miniPopup(popup::place(p.popPos, p.popFx, popup::shown(t, hold), Rectangle{0.f, 0.f, float(w), float(h)}, pw, ph));
+            EndBlendMode();
             EndTextureMode();
             break;
         }
@@ -185,6 +211,7 @@ public:
         }
         case Aspect:
         case Display:
+        case Popup:
         {
             Rectangle mon, pic;
             layoutScreen(k, p, box, mon, pic);
@@ -229,6 +256,21 @@ private:
     Texture2D ground_{};
     int filter_ = -1;
     bool anisoSet_ = false;
+    int popPos_ = -1, popFx_ = -1;
+    double popT0_ = 0.0, popSeen_ = 0.0;
+
+    // O pop-up em miniatura: emblema e as linhas de texto como barras
+    static void miniPopup(const popup::Pose &p)
+    {
+        const Rectangle &r = p.r;
+        const float h = r.height, x = r.x + h * 1.05f, w = r.x + r.width - h * 0.2f - x;
+        auto k = [&](Color c) { return Fade(c, p.alpha * float(c.a) / 255.f); };
+        DrawRectangleRounded(r, 0.14f, 6, k(Color{0, 0, 0, 225}));
+        popup::trophy(Rectangle{r.x + h * 0.1f, r.y + h * 0.1f, h * 0.8f, h * 0.8f}, k(Color{255, 214, 120, 255}));
+        DrawRectangleRec(Rectangle{x, r.y + h * 0.22f, w * 0.62f, h * 0.17f}, k(Color{255, 214, 120, 255}));
+        DrawRectangleRec(Rectangle{x, r.y + h * 0.5f, w, h * 0.09f}, k(Color{200, 196, 186, 255}));
+        DrawRectangleRec(Rectangle{x, r.y + h * 0.69f, w * 0.8f, h * 0.09f}, k(Color{200, 196, 186, 255}));
+    }
 
     static void ensureRt(RenderTexture2D &rt, int w, int h, int filter)
     {
