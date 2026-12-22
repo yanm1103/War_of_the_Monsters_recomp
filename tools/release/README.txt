@@ -81,6 +81,14 @@ stage, and the reload button applies what you saved without closing the game.
 The level editor is UNTESTED in this release: expect bugs, and keep a backup of your mods.
 
 
+RetroAchievements
+-----------------
+Log in at RECOMPILED OPTIONS > ACHIEVEMENTS to earn the achievements of the original game (casual
+mode only). They pause with cheats, custom monsters or stages, arcade, last monster standing,
+training and co-op adventure. The login token is saved in retroachievements.ini, next to
+settings.ini; the password is not saved. Do not share that file.
+
+
 Reporting a bug
 ---------------
 Open an issue at https://github.com/yanm1103/War_of_the_Monsters_recomp/issues and attach wotm.log (from the folder in "Save location").

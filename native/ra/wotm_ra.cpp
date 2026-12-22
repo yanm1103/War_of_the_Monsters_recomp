@@ -4,7 +4,7 @@
 //
 // Regras deles para recomps (docs.retroachievements.org/general/recomps-and-decomps): so modo casual (hardcore sempre desligado), as
 // condicoes vem do servidor e quem as avalia e o rcheevos, User-Agent proprio, jogo identificado pelo hash do disco.
-// Prototipo: modo espectador, nada e enviado; o encore faz as ja ganhas valerem de novo, para testar.
+// Modo espectador (testOnly): nada e enviado e as ja ganhas disparam de novo (encore), para testar.
 #include <windows.h>
 #include <winhttp.h>
 
@@ -262,6 +262,15 @@ void tokenLogin()
 }
 } // namespace
 
+// Sessao de teste: pedida, sem os bloqueios, ou com a IA no lugar do jogador (lote.ps1, smoke.ps1). Nada vai para a conta
+bool testOnly()
+{
+    for (const char *n : {"WOTM_RA_SPECTATOR", "WOTM_RA_NOBLOCK", "WOTM_AIVSAI"})
+        if (const char *e = std::getenv(n); e && *e && std::strcmp(e, "0") != 0)
+            return true;
+    return false;
+}
+
 // Todas chamadas da mesma thread (a do EE).
 extern "C" __declspec(dllexport) void wotmRaStart(ReadFn read, const char *iso, const char *dir)
 {
@@ -271,8 +280,9 @@ extern "C" __declspec(dllexport) void wotmRaStart(ReadFn read, const char *iso, 
     g_dump = std::getenv("WOTM_RA_DUMP") != nullptr;
     g_client = rc_client_create(readMemory, serverCall);
     rc_client_set_hardcore_enabled(g_client, 0);   // regra deles para recomps: nunca 1
-    rc_client_set_spectator_mode_enabled(g_client, 1);
-    rc_client_set_encore_mode_enabled(g_client, 1);
+    const int test = testOnly();
+    rc_client_set_spectator_mode_enabled(g_client, test);
+    rc_client_set_encore_mode_enabled(g_client, test);
     rc_client_set_event_handler(g_client, onEvent);
     rc_client_enable_logging(g_client, RC_CLIENT_LOG_LEVEL_WARN, [](const char *m, const rc_client_t *) { std::fprintf(stderr, "[ra] %s\n", m); });
     std::ifstream f(iniPath());
