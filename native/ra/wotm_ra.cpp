@@ -25,14 +25,12 @@
 #include "rc_hash.h"
 
 #include "../wotm_ra.h"
-
-#ifndef WOTM_VERSION
-#define WOTM_VERSION "0.0.0"
-#endif
+#include "../wotm_version.hpp"
 
 namespace
 {
-constexpr const wchar_t *kAgent = L"WotMRecompiled/" WOTM_VERSION L" (Windows)";
+constexpr const wchar_t *kVersion = L"" WOTM_VERSION;   // a tag comeca com "v", que nao entra no User-Agent
+const std::wstring g_agent = std::wstring(L"WotMRecompiled/") + (*kVersion == L'v' ? kVersion + 1 : kVersion) + L" (Windows)";
 
 struct Reply
 {
@@ -51,7 +49,7 @@ Reply http(const std::string &url, const std::string &post, const std::string &t
     c.lpszUrlPath = path, c.dwUrlPathLength = 4096;
     if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &c) || c.nScheme != INTERNET_SCHEME_HTTPS)   // o token nunca vai sem TLS
         return r;
-    HINTERNET s = WinHttpOpen(kAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET s = WinHttpOpen(g_agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     HINTERNET h = s ? WinHttpConnect(s, host, c.nPort, 0) : nullptr;
     HINTERNET q = h ? WinHttpOpenRequest(h, post.empty() ? L"GET" : L"POST", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE) : nullptr;
     if (q)

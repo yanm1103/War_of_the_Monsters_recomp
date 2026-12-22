@@ -49,12 +49,25 @@ $crt = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component
 if (-not $dumpbin) { Fail 'dumpbin.exe nao achado' }
 if (-not $crt) { Fail 'pasta Microsoft.VC14x.CRT do redist nao achada' }
 
+# --- wotm_ra.dll (RetroAchievements): compilada de novo a cada release ----------------------------------------------------------------
+# o exe a carrega em tempo de execucao, entao o dumpbin nao a acha; sem /arch, a mesma serve no zip compat
+$oldPath = $env:PATH
+$env:PATH = "$env:WINDIR\system32;$env:WINDIR;$env:WINDIR\System32\WindowsPowerShell\v1.0"   # o PATH herdado pode quebrar o msvc_env.bat
+& cmd.exe /c (Join-Path $PSScriptRoot 'build_ra.bat') | Out-Host
+$raExit = $LASTEXITCODE
+$env:PATH = $oldPath
+if ($raExit) { Fail 'tools\build_ra.bat falhou' }
+$raDll = Join-Path $Runtime 'build_dev\ps2xRuntime\wotm_ra.dll'
+if (-not (Test-Path $raDll)) { Fail "falta $raDll" }
+
 # --- DLLs: fechamento das dependencias do exe ---------------------------------------------------------------------------------------
 # da pasta do build (FFmpeg e o que ele puxa) ou do redist do MSVC; o resto tem que ser do Windows (System32 ou api-ms-win-*)
 $sys32 = Join-Path $env:WINDIR 'System32'
 $dlls = [ordered]@{}
 $queue = New-Object System.Collections.Queue
 $queue.Enqueue($exe)
+$dlls['wotm_ra.dll'] = $raDll
+$queue.Enqueue($raDll)
 while ($queue.Count) {
     $f = $queue.Dequeue()
     $deps = & $dumpbin /nologo /dependents $f | Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1] }
@@ -133,6 +146,7 @@ Copy-Item (Join-Path $editorDist 'licenses\*') $lic -Force   # Python e PyInstal
 Copy-Item (Join-Path $repo 'LICENSE') (Join-Path $lic 'WotM-GPL-3.0.txt')
 $fromBuild = @{
     'PS2Recomp-LICENSE.md' = Join-Path $Runtime 'PS2Recomp\LICENSE'
+    'rcheevos-LICENSE.txt' = Join-Path $Runtime 'rcheevos\LICENSE'
     'raylib-LICENSE.txt'   = Join-Path $Runtime "$Build\_deps\raylib-src\LICENSE"
     'GLFW-LICENSE.md'      = Join-Path $Runtime "$Build\_deps\raylib-src\src\external\glfw\LICENSE.md"
 }
@@ -161,7 +175,7 @@ foreach ($f in Get-ChildItem $stage -Recurse -File) {
     $inAllowedMod = $false
     foreach ($ad in $allowedDirs) { if ($low.StartsWith($ad)) { $inAllowedMod = $true } }
     if ($f.Name -like 'SCUS_*' -or $f.Name -like 'BASCUS*' -or (-not $inAllowedMod -and $gameExt -contains $f.Extension.ToLower())) { $bad += $rel }
-    if ($f.Name -in 'save.json', 'settings.ini', 'wotm.ini' -or $f.Extension -eq '.log') { $bad += $rel }
+    if ($f.Name -in 'save.json', 'settings.ini', 'wotm.ini', 'retroachievements.ini' -or $f.Extension -eq '.log') { $bad += $rel }
 }
 foreach ($dir in Get-ChildItem $stage -Recurse -Directory) {
     if ($dir.Name -in 'discroot', 'disc', 'mc0', 'mc1', 'screenshots', 'MON', 'LVL', 'MOV') { $bad += $dir.FullName.Substring($stage.Length + 1) + '\' }

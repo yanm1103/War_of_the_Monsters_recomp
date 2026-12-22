@@ -18,5 +18,5 @@ set "D=/nologo /O2 /MT /utf-8 /D_CRT_SECURE_NO_WARNINGS /DRC_DISABLE_LUA /DRC_CL
 cl %D% /c /MP "%R%\src\rc_client.c" "%R%\src\rc_compat.c" "%R%\src\rc_util.c" "%R%\src\rc_version.c" "%R%\src\rapi\*.c" "%R%\src\rcheevos\*.c" "%R%\src\rhash\*.c" >rc.log || (type rc.log & exit /b 1)
 lib /nologo /out:rcheevos.lib *.obj >nul || exit /b 1
 if not exist w mkdir w
-cl %D% /std:c++20 /EHsc /LD /Fow\ "%REPO%\native\ra\wotm_ra.cpp" rcheevos.lib winhttp.lib /Fe:"%OUT%\wotm_ra.dll" /link /implib:w\wotm_ra.lib || exit /b 1
+cl %D% /I"%RT%\build_dev\wotm_gen" /std:c++20 /EHsc /LD /Fow\ "%REPO%\native\ra\wotm_ra.cpp" rcheevos.lib winhttp.lib /Fe:"%OUT%\wotm_ra.dll" /link /implib:w\wotm_ra.lib || exit /b 1
 echo OK

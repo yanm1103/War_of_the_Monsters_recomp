@@ -41,6 +41,11 @@ raylib (window, input, drawing, audio; inside wotm.exe)
   Includes GLFW, zlib/libpng license (licenses\GLFW-LICENSE.md), and single-file libraries
   (miniaudio, stb, dr_libs and others) under public domain or MIT-style terms.
 
+rcheevos v12.5.0 (inside wotm_ra.dll: RetroAchievements)
+  https://github.com/RetroAchievements/rcheevos
+  License: MIT (licenses\rcheevos-LICENSE.txt). The rest of wotm_ra.dll is native/ra/ of the
+  repository above, GNU General Public License 3.0.
+
 FFmpeg 7.1 (avcodec-61.dll, avutil-59.dll, swscale-8.dll, swresample-5.dll: movie playback)
   https://ffmpeg.org - LGPL build from https://github.com/System233/ffmpeg-msvc-prebuilt
   (release n7.1-241205, lgpl-amd64-shared)
