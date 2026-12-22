@@ -42,7 +42,13 @@ struct Presence
 {
     std::string details, state;   // as duas linhas do cartao
     int64_t start = 0;            // inicio do tempo decorrido (segundos Unix)
-    bool operator==(const Presence &o) const { return details == o.details && state == o.state && start == o.start; }
+    // Imagens: nomes no Art Assets do portal e o texto de quando o mouse para em cima; vazio = o icone do app
+    std::string large, largeText, small, smallText;
+    bool operator==(const Presence &o) const
+    {
+        return details == o.details && state == o.state && start == o.start && large == o.large && largeText == o.largeText &&
+               small == o.small && smallText == o.smallText;
+    }
 };
 
 // O canal: abre, grava tudo, le sem bloquear
@@ -204,6 +210,13 @@ private:
             j += ",\"activity\":{\"details\":" + quoted(p->details);
             if (!p->state.empty())
                 j += ",\"state\":" + quoted(p->state);
+            if (!p->large.empty())
+            {
+                j += ",\"assets\":{\"large_image\":" + quoted(p->large) + ",\"large_text\":" + quoted(p->largeText);
+                if (!p->small.empty())
+                    j += ",\"small_image\":" + quoted(p->small) + ",\"small_text\":" + quoted(p->smallText);
+                j += "}";
+            }
             j += ",\"timestamps\":{\"start\":" + std::to_string(p->start) + "}}";
         }
         return send(Frame, j + "}}");
@@ -295,7 +308,7 @@ private:
             m_shown = true;
             sent = want;
             next = now + std::chrono::seconds(4);   // o Discord aceita 5 trocas a cada 20 s
-            std::fprintf(stderr, "[discord] %s | %s\n", want.details.c_str(), want.state.c_str());
+            std::fprintf(stderr, "[discord] %s | %s | %s %s\n", want.details.c_str(), want.state.c_str(), want.large.c_str(), want.small.c_str());
         }
     }
 

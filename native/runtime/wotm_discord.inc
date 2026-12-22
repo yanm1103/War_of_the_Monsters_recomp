@@ -44,18 +44,47 @@ std::string details(const uint8_t *rdram, uint32_t players)
     return s;
 }
 
+uint32_t costumeOf(const uint8_t *rdram, uint32_t player)
+{
+    return player < 2 ? wotm_save::ramU32(rdram, kCostume + 4 * player) : wotmMultiCostume(static_cast<int>(player));
+}
+std::string monsterOf(const uint8_t *rdram, uint32_t player)
+{
+    return wotm_save::monsterTitle(wotm_save::ramU32(rdram, kMonsterSel + 4 * player) >> 5, costumeOf(rdram, player));
+}
+std::string stageOf(const uint8_t *rdram)
+{
+    return wotm_stages::g_active ? wotm_stages::g_active->name : wotm_save::levelTitle(rdram, wotm_save::ramU32(rdram, kLevelNum));
+}
+
+// Imagem grande: a fase; pequena: o monstro do jogador 1. Os nomes sao os dos PNGs do tools/discord_pics.py. Fase ou monstro custom
+// (e os chefes, sem retrato na selecao): a interrogacao da RANDOM. Fase sem foto (minigames): o icone do app.
+void pictures(const uint8_t *rdram, wotm::discord::Presence &p)
+{
+    static const char *const kMonster[] = {nullptr, "congar", "robo47", "togera", "ultrav", "preytor", nullptr, "kineticlops",
+                                           "magmo", "raptros", "agamo", "zorgulon"};
+    const std::string stage = wotm::settings::armyStageId(static_cast<int>(wotm_save::ramU32(rdram, kLevelNum)));
+    if (!wotm_stages::g_active && stage.empty())
+        return;
+    p.large = "stage_" + (wotm_stages::g_active ? std::string("random") : stage);
+    p.largeText = stageOf(rdram);
+    const uint32_t mon = wotm_save::ramU32(rdram, kMonsterSel) >> 5;
+    const bool own = mon < std::size(kMonster) && kMonster[mon] && !wotm_save::customOfCostume(mon, costumeOf(rdram, 0));
+    p.small = std::string("monster_") + (own ? kMonster[mon] : "random");
+    p.smallText = monsterOf(rdram, 0);
+}
+
 // "Togera on Midtown Park"; com mais jogadores, "Togera, Congar on ..."
 std::string state(const uint8_t *rdram, uint32_t players)
 {
     std::string s;
     for (uint32_t i = 0; i < players; ++i)
     {
-        const uint32_t costume = i < 2 ? wotm_save::ramU32(rdram, kCostume + 4 * i) : wotmMultiCostume(static_cast<int>(i));
-        const std::string name = wotm_save::monsterTitle(wotm_save::ramU32(rdram, kMonsterSel + 4 * i) >> 5, costume);
+        const std::string name = monsterOf(rdram, i);
         if (!name.empty() && name != "?")
             s += (s.empty() ? "" : ", ") + name;
     }
-    const std::string level = wotm_stages::g_active ? wotm_stages::g_active->name : wotm_save::levelTitle(rdram, wotm_save::ramU32(rdram, kLevelNum));
+    const std::string level = stageOf(rdram);
     return s.empty() ? level : s + " on " + level;
 }
 
@@ -74,6 +103,7 @@ void poll(const uint8_t *rdram)
         const uint32_t players = std::clamp<uint32_t>(wotm_save::ramU32(rdram, kNumPlayers), 1u, 4u);
         p.details = details(rdram, players);
         p.state = state(rdram, players);
+        pictures(rdram, p);
         // o relogio e o desta luta: so recomeca quando o texto muda
         p.start = p.details == s_last.details && p.state == s_last.state ? s_last.start : static_cast<int64_t>(std::time(nullptr));
     }
