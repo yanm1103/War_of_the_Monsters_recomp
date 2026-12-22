@@ -121,7 +121,11 @@ void poll(const uint8_t *rdram)
 void userintHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
 {
     if (ctx->pc == wotm::fn::userintMain__Fv)
+    {
         g_fight = false;
+        if (g_wotmCheated == 1)   // as conquistas voltam (wotm_ra.inc)
+            g_wotmCheated = 0;
+    }
     g_origUserint(rdram, ctx, runtime);
 }
 

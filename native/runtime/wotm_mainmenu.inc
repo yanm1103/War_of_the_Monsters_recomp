@@ -14,7 +14,7 @@
 // fica fora do currentSelection (g_extraRow, como o "quit game"); o X nela abre o painel de opcoes do port no lugar da lista, sem trocar de tela, e o
 // triangulo (ou O) fecha. Com o painel aberto (e 20 quadros depois de fechar) o jogo nao ve entrada nenhuma: o painel le os
 // dispositivos direto (wotm_padsel::readDevice), na thread do EE, dentro do gancho do screenGetInput.
-// Painel: abas VIDEO / FEATURES / CAMERA / CONTROLS / ARMY / CHEATS (L1/R1), cima/baixo escolhem a linha, esquerda/direita/X
+// Painel: abas VIDEO / FEATURES / CAMERA / CONTROLS / ARMY / CHEATS / ACHIEVEMENTS (L1/R1), cima/baixo escolhem a linha, esquerda/direita/X
 // trocam o valor, que vale na hora e e gravado no settings.ini (wotm_settings.hpp; o video e aplicado na thread da janela pelo
 // applyVideoSettings do wotm_live.inc). Desenhado numa textura propria no telao inteiro (a faixa visivel abaixo da tarja do menu).
 // Aba CONTROLS (rola): teclado separado, qual mapa a lista mostra (teclado ou gamepads), uma linha por botao do PS2 (X espera a tecla
@@ -25,6 +25,7 @@
 // WOTM_TEXTMENU=0: itens do retail (e o rotulo "multiplayer" do wotm_padsel.inc).
 #include "wotm_training.h"   // linha "training" da tela 2 (g_on)
 #include "wotm_arcade.h"     // linha "arcade" das telas 2 e 5 (g_armed)
+#include "wotm_ra.h"         // aba ACHIEVEMENTS
 #include "wotm_lms.h"        // linha "last monster standing" das telas 2 e 5 (g_armed)
 // tela de opcoes do jogo (wotm_optscreen.inc, incluido depois): chamadas dos ganchos daqui
 namespace wotm_optscreen
@@ -132,10 +133,10 @@ static int g_pauseSuppress = 0;
 // Cada opcao e uma chave do wotm_settings.hpp; mudar grava o settings.ini e vale na hora (video na thread da janela, mods e
 // teclado na proxima leitura deles).
 namespace st = wotm::settings;
-enum Tab { TabVideo, TabFeatures, TabCamera, TabControls, TabArmy, TabCheats, kTabs };
-constexpr const char *kTabNames[kTabs] = {"VIDEO", "FEATURES", "CAMERA", "CONTROLS", "ARMY", "CHEATS"};
+enum Tab { TabVideo, TabFeatures, TabCamera, TabControls, TabArmy, TabCheats, TabRa, kTabs };
+constexpr const char *kTabNames[kTabs] = {"VIDEO", "FEATURES", "CAMERA", "CONTROLS", "ARMY", "CHEATS", "ACHIEVEMENTS"};
 // Centro e meia largura de cada aba no titulo do painel (fracao da largura), medidos pelo renderPanel; o panelHit os le
-static float g_tabCx[kTabs] = {0.20f, 0.32f, 0.44f, 0.56f, 0.68f, 0.80f}, g_tabHw[kTabs] = {0.06f, 0.06f, 0.06f, 0.06f, 0.06f, 0.06f};
+static float g_tabCx[kTabs] = {0.20f, 0.32f, 0.44f, 0.56f, 0.68f, 0.80f, 0.92f}, g_tabHw[kTabs] = {0.06f, 0.06f, 0.06f, 0.06f, 0.06f, 0.06f, 0.06f};
 constexpr int kMaxOpts = 11;
 struct Opt { st::Key key; const char *label; const char *hint; };
 struct TabDef { int n; Opt opt[kMaxOpts]; };
@@ -184,6 +185,7 @@ constexpr TabDef kTabDefs[kTabs] = {
       {st::ArmyEndur, "ENDURANCE", "THE ARMY SHOWS UP IN ENDURANCE"},
       {st::ArmyTrain, "TRAINING", "THE ARMY SHOWS UP IN TRAINING"}}},
     {0, {}},   // CHEATS: linhas proprias (kCheatDefs), sem chave do settings.ini
+    {0, {}},   // ACHIEVEMENTS: linhas proprias (raRows)
 };
 // O n de cada aba tem que bater com as linhas escritas: uma linha a mais sai zerada (label nulo) e derruba o painel ao abrir a aba
 constexpr bool tabRowsFilled()
@@ -200,7 +202,7 @@ static int g_tab = TabVideo;
 static int g_optSel[kTabs] = {};
 constexpr int kVisRows = 7;   // linhas do painel que cabem; a aba CONTROLS rola
 // aba VIDEO: linhas mais baixas e juntas, as 9 ao lado da previa da opcao (panelLayout, wotm_preview.hpp)
-static int visRows(int tab) { return tab == TabVideo ? 9 : kVisRows; }
+static int visRows(int tab) { return tab == TabVideo || tab == TabRa ? 9 : kVisRows; }
 
 // Aba CONTROLS: as opcoes da aba (teclado separado, icones, confirmar nos menus, vibracao), qual mapa a lista mostra (teclado ou gamepads), um
 // botao do PS2 por linha e a volta ao padrao
@@ -488,10 +490,99 @@ static int armyGridStages(GridStage out[kGridMax])
 static bool g_armyGrid = false;   // a grade aberta (no lugar das linhas da aba ARMY)
 static int g_gridSel = 0, g_gridTop = 0;   // celula escolhida e primeira fileira visivel
 
+// Aba ACHIEVEMENTS (RetroAchievements, wotm_ra.h): as linhas mudam com o estado da conta. O usuario e a senha sao digitados no teclado:
+// a janela junta os caracteres (raTypePoll) e a thread do EE atende o fim (raTypeInput). A senha so existe aqui ate o pedido de login.
+namespace ra = wotm_ra;
+enum RaRow { RaNone, RaUser, RaPass, RaLogin, RaAccount, RaUnlocked, RaState, RaSound, RaPos, RaFx, RaText, RaTest, RaLogout, kRaRowMax = 9 };
+constexpr Opt kRaOpts[4] = {   // RaSound, RaPos, RaFx e RaText: o pop-up de conquista (wotm_rapopup.inc)
+    {st::RaSound, "SOUND", "PLAYS A SOUND EFFECT WHEN YOU UNLOCK AN ACHIEVEMENT"},
+    {st::RaPos, "POP-UP", "WHERE THE POP-UP SHOWS WHEN YOU UNLOCK AN ACHIEVEMENT"},
+    {st::RaFx, "POP-UP EFFECT", "HOW THE POP-UP COMES IN AND GOES AWAY"},
+    {st::RaText, "DESCRIPTION", "THE POP-UP ALSO SAYS WHAT YOU DID TO EARN IT. OFF KEEPS IT SMALL"}};
+static const Opt *raOpt(int row) { return row >= RaSound && row <= RaText ? &kRaOpts[row - RaSound] : nullptr; }
+static int raSoundId(int v) { return v == 0 ? 8 : v == 1 ? 4 : 0; }   // som do Shell do valor de st::RaSound; 0: nenhum
+static bool raReady()
+{
+    ra::Shared &sh = ra::shared();
+    std::lock_guard<std::mutex> lk(sh.m);
+    return sh.ready;
+}
+static int raRows(int out[kRaRowMax])
+{
+    ra::Shared &sh = ra::shared();
+    std::lock_guard<std::mutex> lk(sh.m);
+    int n = 0;
+    if (!sh.ready)
+        out[n++] = RaNone;
+    else if (sh.status.state == kRaLoggedOut)
+        out[n++] = RaUser, out[n++] = RaPass, out[n++] = RaLogin, out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaText, out[n++] = RaTest;
+    else
+    {
+        out[n++] = RaAccount;
+        if (sh.status.state == kRaLoggedIn)
+            out[n++] = RaUnlocked, out[n++] = RaState;
+        out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaText, out[n++] = RaTest;
+        out[n++] = RaLogout;
+    }
+    return n;
+}
+enum RaTypeEnd { RaTyping, RaEnter, RaEsc, RaTab };
+struct RaType
+{
+    std::mutex m;
+    int row = 0;               // RaUser ou RaPass sendo digitado; 0: nenhum
+    int end = RaTyping;        // tecla que terminou o campo (a janela escreve, a thread do EE atende)
+    int skip = 0;              // quadros da janela sem ler: a tecla que abriu o campo nao entra nele
+    std::string user, pass;
+};
+static RaType g_ra;
+static void raTypeStart(int row)   // com g_ra.m preso
+{
+    g_ra.row = row;
+    g_ra.end = RaTyping;
+    g_ra.skip = 2;
+    g_ra.pass.reserve(256);   // sem realocar: nao ficam copias da senha pelo heap
+}
+static void raForget()
+{
+    std::lock_guard<std::mutex> lk(g_ra.m);
+    g_ra.row = 0;
+    ra::wipe(g_ra.pass);
+}
+// Thread da janela, uma vez por quadro dela
+static void raTypePoll()
+{
+    std::lock_guard<std::mutex> lk(g_ra.m);
+    if (!g_ra.row || g_ra.end != RaTyping || (g_ra.skip > 0 && g_ra.skip--))
+        return;
+    std::string &s = g_ra.row == RaUser ? g_ra.user : g_ra.pass;
+    const size_t cap = g_ra.row == RaUser ? 32 : 120;
+    auto put = [&](int c) {
+        if (c <= 32 && !(c == 32 && g_ra.row == RaPass)) return;
+        if (c == 127 || (g_ra.row == RaUser && c > 126)) return;
+        int n = 0;
+        const char *u = CodepointToUTF8(c, &n);
+        if (s.size() + size_t(n) <= cap) s.append(u, size_t(n));
+    };
+    for (int c = GetCharPressed(); c; c = GetCharPressed()) put(c);
+    if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V))
+        if (const char *t = GetClipboardText())
+            for (int n = 0; *t; t += std::max(n, 1)) put(GetCodepointNext(t, &n));
+    if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !s.empty())
+    {
+        size_t i = s.size() - 1;
+        while (i > 0 && (uint8_t(s[i]) & 0xC0) == 0x80) --i;
+        s.resize(i);
+    }
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) g_ra.end = RaEnter;
+    else if (IsKeyPressed(KEY_TAB)) g_ra.end = RaTab;
+    else if (IsKeyPressed(KEY_ESCAPE)) g_ra.end = RaEsc;
+}
+
 static int tabRows(int tab)
 {
     int r[kMaxCtlRows];
-    return tab == TabControls ? ctlRows(g_bindMap < 0, r) : tab == TabCheats ? int(kCheatRows) : tab == TabArmy ? kArmyStagesRow + 1 : kTabDefs[tab].n;
+    return tab == TabRa ? raRows(r) : tab == TabControls ? ctlRows(g_bindMap < 0, r) : tab == TabCheats ? int(kCheatRows) : tab == TabArmy ? kArmyStagesRow + 1 : kTabDefs[tab].n;
 }
 static std::string bindValue(int b, int map)
 {
@@ -532,6 +623,8 @@ static int choices(st::Key k, int out[16])
     case st::ArmyEvery: std::copy(std::begin(st::kArmyEvery), std::end(st::kArmyEvery), out); return int(std::size(st::kArmyEvery));
     case st::ArmyChaos: std::copy(std::begin(st::kArmyChaos), std::end(st::kArmyChaos), out); return int(std::size(st::kArmyChaos));
     case st::ArmyWave: std::copy(std::begin(st::kArmyWaves), std::end(st::kArmyWaves), out); return int(std::size(st::kArmyWaves));
+    case st::RaSound: for (int i = 0; i < 3; ++i) out[i] = i; return 3;
+    case st::RaPos: for (int i = 0; i < 4; ++i) out[i] = i; return 4;
     case st::Prompts:   // sem o PLAYSTATION: igual ao ORIGINAL (o AUTO ainda o usa com gamepad de PlayStation)
     {
         int n = 0;
@@ -594,6 +687,14 @@ static void valueText(st::Key k, int v, char *buf, size_t sz)
         std::snprintf(buf, sz, "%s", kNames[std::clamp(v, 0, st::kPromptStyles - 1)]);
         break;
     }
+    case st::RaSound: std::snprintf(buf, sz, "%s", v == 2 ? "OFF" : v ? "MOVE" : "CONFIRM"); break;
+    case st::RaPos:
+    {
+        static const char *const kPos[4] = {"TOP", "TOP RIGHT", "BOTTOM RIGHT", "BOTTOM LEFT"};
+        std::snprintf(buf, sz, "%s", kPos[std::clamp(v, 0, 3)]);
+        break;
+    }
+    case st::RaFx: std::snprintf(buf, sz, "%s", v ? "FADE" : "SLIDE"); break;
     case st::MenuConfirm: std::snprintf(buf, sz, "%s", v ? "RIGHT BUTTON" : "BOTTOM BUTTON"); break;
     case st::Camera: std::snprintf(buf, sz, "%s", v ? "MODERN" : "CLASSIC"); break;
     case st::CamSens: std::snprintf(buf, sz, "%d", v); break;
@@ -814,6 +915,91 @@ static void controlsInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime
     }
 }
 
+// Pede o login com o que foi digitado; faltando um campo, abre a digitacao dele. Devolve false nesse caso
+static bool raLogin()
+{
+    std::lock_guard<std::mutex> lk(g_ra.m);
+    if (g_ra.user.empty() || g_ra.pass.empty())
+    {
+        raTypeStart(g_ra.user.empty() ? RaUser : RaPass);
+        g_optSel[TabRa] = g_ra.user.empty() ? 0 : 1;
+        return false;
+    }
+    g_ra.row = 0;
+    ra::Shared &sh = ra::shared();
+    std::lock_guard<std::mutex> lk2(sh.m);
+    sh.user = g_ra.user;
+    sh.password = g_ra.pass;
+    sh.request = ra::kLogin;
+    ra::wipe(g_ra.pass);
+    g_optSel[TabRa] = 0;
+    return true;
+}
+// Um quadro com um campo sendo digitado: Enter vai para o proximo (na senha, entra), Tab troca de campo, Esc, o botao direito do mouse
+// ou o triangulo de um gamepad param. Devolve false sem campo aberto.
+static bool raTypeInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+{
+    int row, end;
+    {
+        std::lock_guard<std::mutex> lk(g_ra.m);
+        row = g_ra.row;
+        end = g_ra.end;
+    }
+    if (!row)
+        return false;
+    if (wotm::mouse::takeClick(wotm::mouse::g_clickR)) end = RaEsc;
+    for (int p = 0; p < 4; ++p)
+        if (IsGamepadAvailable(p) && (panelPad(p, st::BTriangle) || panelPad(p, st::BCircle))) end = RaEsc;
+    if (end == RaTyping)
+        return true;
+    if (end == RaEnter && row == RaPass)
+        raLogin();
+    else
+    {
+        std::lock_guard<std::mutex> lk(g_ra.m);
+        if (end == RaEsc)
+            g_ra.row = 0;
+        else
+        {
+            raTypeStart(row == RaUser ? RaPass : RaUser);
+            g_optSel[TabRa] = row == RaUser ? 1 : 0;
+        }
+    }
+    wotm::mouse::takeClick(wotm::mouse::g_clickL);
+    readPanel(g_panelPrev);   // a tecla que terminou o campo nao conta no painel
+    panelSfx(rdram, ctx, runtime, end == RaEsc ? 6 : 8);
+    return true;
+}
+static void raInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, int row)
+{
+    if (row == RaUser || row == RaPass)
+    {
+        std::lock_guard<std::mutex> lk(g_ra.m);
+        raTypeStart(row);
+    }
+    else if (row == RaLogin)
+        raLogin();
+    else if (row == RaTest)
+    {   // um pop-up de mentira, sem passar pela conta; o som e o do proprio pop-up
+        ra::Unlock u{"Test Achievement", "This is how the pop-up looks when you unlock an achievement", 10, true, {}};
+        ra::Shared &sh = ra::shared();
+        std::lock_guard<std::mutex> lk(sh.m);
+        std::erase_if(sh.unlocks, [](const ra::Unlock &o) { return o.test; });
+        sh.unlocks.push_back(std::move(u));
+        return;
+    }
+    else if (row == RaLogout)
+    {
+        ra::Shared &sh = ra::shared();
+        std::lock_guard<std::mutex> lk(sh.m);
+        sh.request = ra::kLogout;
+        g_optSel[TabRa] = 0;
+    }
+    else
+        return;
+    panelSfx(rdram, ctx, runtime, 8);
+}
+
 // Aba CHEATS, linha r: muda o valor, faz o pedido (vencer, derrubar) ou arma e confirma o destrave
 static void cheatsInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, const bool e[kPanelActs], int r)
 {
@@ -845,6 +1031,7 @@ static void cheatsInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, 
         g_cheatArm = r;
     else
     {
+        g_wotmCheated = 2;
         const int n = wotmSetAllUnlocks(rdram, r == ChUnlock);
         g_cheatArm = -1;
         std::fprintf(stderr, "[debug] painel: %s, %d entradas do destrave mudaram\n", r == ChUnlock ? "destravar tudo" : "travar tudo", n);
@@ -908,6 +1095,24 @@ static void armyGridInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime
     }
 }
 
+// Esquerda, direita ou X numa opcao do settings.ini: muda o valor, grava e toca o som do painel
+static void optInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, const bool e[kPanelActs], const Opt &o)
+{
+    const st::Key k = o.key;
+    if (!(e[PLeft] || e[PRight] || e[POk]) || lockedOpt(k, g_where == InPause))
+        return;
+    const int cur = st::get(k), v = stepValue(k, cur, e[PLeft] ? -1 : 1, e[POk]);
+    if (v == cur)
+        return;
+    st::set(k, v);
+    if (k == st::Vibration) wotm_rumble::poll();   // desligada: os motores param na hora
+    char buf[32];
+    valueText(k, v, buf, sizeof buf);
+    std::fprintf(stderr, "[settings] %s = %s (%s=%s)\n", o.label, buf, st::kEnv[k], st::format(k, v).c_str());
+    const int id = k == st::RaSound ? raSoundId(v) : e[POk] ? 8 : e[PLeft] ? 2 : 4;   // SOUND toca o proprio som escolhido
+    if (id) panelSfx(rdram, ctx, runtime, id);
+}
+
 // Um quadro do painel aberto (no menu: screenGetInput da tela 1, que o jogo chama a cada quadro dela; na pausa: no lugar do
 // pauseLevelOverlay). Devolve true quando o painel fecha (quem chamou fecha o seu: g_open ou g_pauseOpen).
 static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -922,6 +1127,9 @@ static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         captureInput(rdram, ctx, runtime);
         return false;
     }
+    if (raTypeInput(rdram, ctx, runtime))
+        return false;
+    g_optSel[TabRa] = std::clamp(g_optSel[TabRa], 0, tabRows(TabRa) - 1);   // o login muda as linhas
     // painel do treino (pausa): as linhas do kTrainDefs, sem abas
     const bool training = g_where == InPause && g_pauseTraining;
     const bool moves = g_where == InPause && g_pauseMoves;
@@ -988,6 +1196,7 @@ static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     }
     if (e[PBack])
     {
+        raForget();
         panelSfx(rdram, ctx, runtime, 6);
         return true;
     }
@@ -1034,7 +1243,7 @@ static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         panelSfx(rdram, ctx, runtime, e[PNext] ? 4 : 2);
         return false;
     }
-    if (g_tab == TabVideo && e[PPreview])
+    if ((g_tab == TabVideo || g_tab == TabRa) && e[PPreview])
     {
         g_showPreview = !g_showPreview;
         panelSfx(rdram, ctx, runtime, g_showPreview ? 4 : 2);
@@ -1051,6 +1260,17 @@ static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         if (sel >= top + visRows(g_tab)) top = sel - visRows(g_tab) + 1;
         g_cheatArm = -1;
         panelSfx(rdram, ctx, runtime, e[PDown] ? 4 : 2);
+        return false;
+    }
+    if (g_tab == TabRa)
+    {
+        int r[kRaRowMax];
+        const int m = raRows(r);
+        const int row = r[std::clamp(sel, 0, m - 1)];
+        if (const Opt *o = raOpt(row))
+            optInput(rdram, ctx, runtime, e, *o);
+        else if (e[POk])
+            raInput(rdram, ctx, runtime, row);
         return false;
     }
     if (g_tab == TabCheats)
@@ -1072,21 +1292,7 @@ static bool panelInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         }
         return false;
     }
-    if (e[PLeft] || e[PRight] || e[POk])
-    {
-        const st::Key k = t.opt[sel].key;
-        if (lockedOpt(k, g_where == InPause))
-            return false;
-        const int cur = st::get(k), v = stepValue(k, cur, e[PLeft] ? -1 : 1, e[POk]);
-        if (v == cur)
-            return false;
-        st::set(k, v);
-        if (k == st::Vibration) wotm_rumble::poll();   // desligada: os motores param na hora
-        char buf[32];
-        valueText(k, v, buf, sizeof buf);
-        std::fprintf(stderr, "[settings] %s = %s (%s=%s)\n", t.opt[sel].label, buf, st::kEnv[k], st::format(k, v).c_str());
-        panelSfx(rdram, ctx, runtime, e[POk] ? 8 : (e[PLeft] ? 2 : 4));
-    }
+    optInput(rdram, ctx, runtime, e, t.opt[sel]);
     return false;
 }
 
@@ -1788,6 +1994,13 @@ static PanelLayout panelLayout(int tab, bool preview, bool training = false)
         return {lineH * kVideoStep, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true,
                 Rectangle{W * 0.665f, mid - bh * 0.5f - 20.f, bw, bh}};
     }
+    if (tab == TabRa && raReady())   // 9 linhas; com a previa, as colunas da VIDEO
+    {
+        const float step = lineH * kVideoStep;
+        if (!preview) return {step, 46.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
+        const float bw = W * 0.30f, bh = bw * 0.75f, mid = lineH * 5.2f;
+        return {step, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true, Rectangle{W * 0.665f, mid - bh * 0.5f, bw, bh}};
+    }
     return {lineH, 54.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
 }
 
@@ -1824,7 +2037,7 @@ static bool drawStagePic(int level, const wotm::mods::Stage *cs, const Rectangle
     return false;
 }
 
-// Previa da opcao (so na aba VIDEO): qual desenho cada opcao usa
+// Previa da opcao (abas VIDEO e ACHIEVEMENTS): qual desenho cada opcao usa
 static wotm::preview::Renderer g_preview;
 static wotm::preview::Kind previewKind(st::Key k)
 {
@@ -1837,6 +2050,7 @@ static wotm::preview::Kind previewKind(st::Key k)
     case st::Display: return Display;
     case st::Vsync: return Vsync;
     case st::Interp: return Interp;
+    case st::RaPos: case st::RaFx: case st::RaText: return Popup;
     default: return None;   // REFRESH RATE: o jogo continua a 60, nao ha o que mostrar
     }
 }
@@ -1857,6 +2071,9 @@ static wotm::preview::Params previewParams(const Rectangle &box, float frac)
     p.monAspect = GetMonitorHeight(mon) > 0 ? float(GetMonitorWidth(mon)) / float(GetMonitorHeight(mon)) : 16.f / 9.f;
     p.vsync = st::on(st::Vsync);
     p.interp = st::on(st::Interp);
+    p.popPos = st::get(st::RaPos);
+    p.popFx = st::get(st::RaFx);
+    p.popText = st::on(st::RaText);
     p.time = GetTime();
     return p;
 }
@@ -1874,9 +2091,15 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
     // previa da opcao selecionada, nas texturas dela (antes do BeginTextureMode do painel)
     wotm::preview::Kind pk = wotm::preview::None;
     wotm::preview::Params pp;
-    if (L.preview && !v.training && !v.moves && v.panel > 0.f && v.opt >= 0 && v.opt < kTabDefs[TabVideo].n)
+    const Opt *po = nullptr;
+    if (L.preview && v.panel > 0.f && v.opt >= 0)
     {
-        pk = previewKind(kTabDefs[TabVideo].opt[v.opt].key);
+        int r[kRaRowMax];
+        if (v.tab == TabRa) po = v.opt < raRows(r) ? raOpt(r[v.opt]) : nullptr;
+        else if (v.opt < kTabDefs[TabVideo].n) po = &kTabDefs[TabVideo].opt[v.opt];
+    }
+    if (po && (pk = previewKind(po->key)) != wotm::preview::None)
+    {
         pp = previewParams(L.box, v.screen < 0 ? kPauseFrac : kTelaoFrac);
         g_preview.prepare(pk, pp, L.box.width, L.box.height);
     }
@@ -2020,9 +2243,10 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
     }
 
     // linhas da aba: nome, valor, dica e se o valor tem setas (escolha na lista)
-    enum { KOpt, KDevice, KReset, KBind, KCapture, KCheat, KStages };
+    enum { KOpt, KDevice, KReset, KBind, KCapture, KCheat, KStages, KRa };
     // mdir/mbtn/mtail: linha da MOVE LIST: direcao (teclado numerico) e botoes do comando saem como icones, mtail e o texto depois deles
-    struct PRow { std::string label, value; const char *hint; bool arrows; int kind; int bind = -1; bool locked = false; int8_t mdir = 0; uint8_t mbtn = 0; std::string mtail; };
+    struct PRow { std::string label, value; const char *hint; bool arrows; int kind; int bind = -1; bool locked = false; int8_t mdir = 0; uint8_t mbtn = 0; std::string mtail;
+                  int dots = -1; bool typing = false; };   // aba ACHIEVEMENTS: a senha (bolinhas) e o campo sendo digitado (cursor)
     PRow rows[kMaxCtlRows];
     int n = 0;
     const int tab = std::clamp(v.tab, 0, kTabs - 1);
@@ -2035,6 +2259,8 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
             return PRow{o.label, buf, "CAN ONLY BE CHANGED IN THE MAIN MENU", false, KOpt, -1, true};
         return PRow{o.label, buf, o.hint, true, KOpt};
     };
+    std::string raHint, raErr;   // textos das dicas da aba ACHIEVEMENTS
+    int raIds[kRaRowMax] = {}, raRow = 0;
     std::vector<std::string> moveHints;   // as dicas da MOVE LIST (o PRow guarda so o ponteiro)
     if (v.moves)
     {
@@ -2083,6 +2309,56 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
                 rows[n++] = PRow{d.label, i == ChUnlock ? std::to_string(open) + " OF 47 OPEN" : "", d.hint, false, KCheat};
             else
                 rows[n++] = PRow{d.label, cheatValue(i), d.hint, true, KOpt};
+        }
+    }
+    else if (tab == TabRa)
+    {
+        ra::Shared &sh = ra::shared();
+        WotmRaStatus s;
+        {
+            std::lock_guard<std::mutex> lk(sh.m);
+            s = sh.status;
+            raHint = sh.blocked;
+        }
+        std::lock_guard<std::mutex> lk(g_ra.m);
+        const bool paused = !raHint.empty();
+        const char *err = s.error[0] && !g_ra.row ? s.error : nullptr;
+        auto upper = [](std::string u) {
+            for (char &c : u) c = char(std::toupper(static_cast<unsigned char>(c)));
+            return u;
+        };
+        raRow = raRows(raIds);
+        for (int i = 0; i < raRow; ++i)
+        {
+            PRow &p = rows[n++];
+            if (const Opt *o = raOpt(raIds[i]))
+            {
+                p = optRow(*o);
+                continue;
+            }
+            switch (raIds[i])
+            {
+            case RaUser: p = PRow{"USER NAME", upper(g_ra.user), "YOUR USER NAME ON RETROACHIEVEMENTS.ORG", false, KRa}; break;
+            case RaPass:
+                p = PRow{"PASSWORD", "", "YOUR PASSWORD ON RETROACHIEVEMENTS.ORG", false, KRa};
+                p.dots = int(std::count_if(g_ra.pass.begin(), g_ra.pass.end(), [](char c) { return (uint8_t(c) & 0xC0) != 0x80; }));
+                break;
+            case RaLogin: p = PRow{"LOG IN", "", "EARN THE ACHIEVEMENTS OF THE ORIGINAL GAME ON YOUR RETROACHIEVEMENTS ACCOUNT", false, KRa}; break;
+            case RaAccount: p = PRow{"ACCOUNT", s.state == kRaLoggedIn ? upper(s.user) : "CONNECTING", "YOUR RETROACHIEVEMENTS ACCOUNT", false, KRa, -1, true}; break;
+            case RaUnlocked:
+                p = PRow{"UNLOCKED", s.total ? std::to_string(s.unlocked) + " OF " + std::to_string(s.total) : "LOADING",
+                         "YOUR UNLOCKED ACHIEVEMENTS", false, KRa, -1, true};
+                break;
+            case RaState:
+                p = PRow{"ACHIEVEMENTS", paused ? "PAUSED" : "ON", paused ? raHint.c_str() : "TURNED OFF WHEN USING CHEATS, CUSTOM MONSTERS, STAGES OR MODES", false, KRa, -1, true};
+                break;
+            case RaTest: p = PRow{"TEST POP-UP", "", "SHOWS A POP-UP WITH THE OPTIONS ABOVE. NOTHING IS UNLOCKED", false, KRa}; break;
+            case RaLogout: p = PRow{"LOG OUT", "", "LEAVES THIS ACCOUNT. LOGGING IN AGAIN NEEDS THE PASSWORD", false, KRa}; break;
+            default: p = PRow{"RETROACHIEVEMENTS", "NOT AVAILABLE", "WOTM_RA.DLL IS NOT IN THE FOLDER OF THE GAME", false, KRa, -1, true}; break;
+            }
+            p.typing = g_ra.row && raIds[i] == g_ra.row;
+            if (p.typing) p.hint = "TYPE IT ON THE KEYBOARD. CTRL AND V PASTES";
+            else if (err && raIds[i] != RaState && raIds[i] != RaTest) p.hint = err = (raErr = s.error).c_str();
         }
     }
     else if (tab != TabControls)
@@ -2214,8 +2490,16 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
                 DrawTriangle(Vector2{cx, cy}, pts[k], pts[(k + 1) % 10], sc);
             }
         }
+        else if (pr.dots >= 0)
+        {   // a senha: uma bolinha por letra (as ultimas que cabem)
+            const float r = rowH * 0.17f, gap = r * 3.1f;
+            const int fit = std::min(pr.dots, int((valR - minL) / gap));
+            for (int k = 0; k < fit; ++k) DrawCircleV(Vector2{valR - r - gap * float(k), cy}, r, gsToRgb(on ? kLit : kDim));
+        }
         else if (!pr.value.empty() && !valIcon)
             label(q, ram, tex0, pr.value.c_str(), valL + valW * 0.5f, cy, vh, on && !pr.locked ? kLit : kDim, kPW, kPH);
+        if (pr.typing && std::fmod(GetTime(), 0.8) < 0.5)   // cursor
+            DrawRectangleRec(Rectangle{valR + 6.f, cy - rowH * 0.5f, 5.f, rowH}, gsToRgb(kLit));
         if (on && pr.arrows)
         {
             const Color a = gsToRgb(kLit);
@@ -2238,7 +2522,7 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
             DrawTriangle(Vector2{x, y + s}, Vector2{x + s, y - s * 0.6f}, Vector2{x - s, y - s * 0.6f}, a);
         }
     }
-    // previa da opcao selecionada (aba VIDEO), com uma legenda curta embaixo na lupa
+    // previa da opcao selecionada (abas VIDEO e ACHIEVEMENTS), com uma legenda curta embaixo na lupa
     if (pk != wotm::preview::None)
     {
         g_preview.draw(pk, pp, L.box, 255);
@@ -2274,6 +2558,13 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
         static const char *const kDo[kCheatRows] = {"", "", "", "", "", "WIN", "", "KNOCK OUT", "UNLOCK", "LOCK"};
         wotm_legend::post({{tabs1, tabs2, "TABS"}, {ok, {}, kDo[std::clamp(v.opt, 0, kCheatRows - 1)]}, {back, {}, "BACK"}}, la, bar);
     }
+    else if (kind == KRa && rows[v.opt].typing)
+        wotm_legend::post({{Icon{0, "ENTER"}, {}, raIds[v.opt] == RaUser ? "NEXT" : "LOG IN"}, {Icon{0, "ESC"}, {}, "CANCEL"}}, la, bar);
+    else if (kind == KRa && !rows[v.opt].locked)
+    {
+        const int id = raIds[v.opt];
+        wotm_legend::post({{tabs1, tabs2, "TABS"}, {ok, {}, id == RaLogin ? "LOG IN" : id == RaLogout ? "LOG OUT" : id == RaTest ? "SHOW" : "TYPE"}, {back, {}, "BACK"}}, la, bar);
+    }
     else if (kind == KCapture)
     {
         if (v.bindMap < 0) wotm_legend::post({{Icon{0, "ESC"}, {}, "CANCEL"}}, la, bar);
@@ -2287,7 +2578,7 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
         wotm_legend::post({{tabs1, tabs2, "TABS"}, {ok, {}, "OPEN"}, {back, {}, "BACK"}}, la, bar);
     else if (v.opt >= 0 && v.opt < n && rows[v.opt].locked)
         wotm_legend::post({{tabs1, tabs2, "TABS"}, {back, {}, "BACK"}}, la, bar);
-    else if (v.tab == TabVideo)
+    else if (v.tab == TabVideo || v.tab == TabRa)
     {
         Icon pv = clear;   // quadrado no controle, P no teclado (readPanel)
         pv.key = "P";
@@ -2719,6 +3010,7 @@ static void frameCamera(wotm::Scene &scene, const wotm::Ram &ram, Camera3D &cam,
     wotm_padsel::telaoCamera(cam, pl, aspect, s_t);
 }
 } // namespace wotm_mainmenu
+void wotmRaTypePoll() { wotm_mainmenu::raTypePoll(); }
 
 bool wotmTextMenuOn() { return wotm_mainmenu::g_enabled; }
 

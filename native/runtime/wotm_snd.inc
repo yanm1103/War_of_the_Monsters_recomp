@@ -272,17 +272,16 @@ void loadModule(uint8_t *rdram, R5900Context *ctx, PS2Runtime *rt)
 constexpr int kPanelGroup = 2;
 inline uint32_t panelShellBank()
 {
-    static uint32_t s_h = 0;
-    static bool s_tried = false;
-    if (!s_tried)
-    {
-        s_tried = true;
+    // chamado da thread do EE (painel) e da janela (pop-up de conquista): o static com inicializador carrega uma vez so
+    static const uint32_t s_h = [] {
+        uint32_t h = 0;
         const PS2Runtime::IoPaths &io = PS2Runtime::getIoPaths();
         std::vector<uint8_t> f;
         if (wotm::disc::readFile(io.cdRoot, io.cdImage.string(), "SND/SHELL_S.BNK", f))
-            s_h = Engine::get().loadBankData(f, kPanelGroup);
-        std::fprintf(stderr, "[snd] banco do Shell para o painel na pausa: %s\n", s_h ? "carregado (SND/SHELL_S.BNK)" : "falhou");
-    }
+            h = Engine::get().loadBankData(f, kPanelGroup);
+        std::fprintf(stderr, "[snd] banco do Shell para o painel na pausa e o pop-up de conquista: %s\n", h ? "carregado (SND/SHELL_S.BNK)" : "falhou");
+        return h;
+    }();
     return s_h;
 }
 inline void playPanelSfx(int sound)

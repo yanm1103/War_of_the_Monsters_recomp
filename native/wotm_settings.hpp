@@ -65,6 +65,10 @@ enum Key
     VersusWins,   // texto "WINS n" do HUD nas lutas versus (Hud::update e o HUD nativo dos jogadores 3 e 4); 1 = como no retail
     GameCursor,   // cursor do mouse do jogo (wotm_cursor.inc); 0 = o do sistema
     Discord,      // cartao no Discord (Rich Presence: modo, monstros e fase; wotm_discord.inc)
+    RaSound,      // pop-up de conquista (wotm_rapopup.inc): som, kRaSoundNames
+    RaPos,        // onde ele aparece: kRaPosNames, na ordem de wotm::popup::Pos
+    RaFx,         // como entra e sai: kRaFxNames, na ordem de wotm::popup::Fx
+    RaText,       // com a descricao da conquista (0: so o titulo, pop-up menor)
     kKeys
 };
 
@@ -76,13 +80,22 @@ inline constexpr const char *kEnv[kKeys] = {"WOTM_RES",        "WOTM_ASPECT",   
                                             "WOTM_ARMY",       "WOTM_ARMY_TRIGGER", "WOTM_ARMY_EVERY", "WOTM_ARMY_CHAOS", "WOTM_ARMY_WAVE",
                                             "WOTM_ARMY_FFA",   "WOTM_ARMY_ELIM",   "WOTM_ARMY_ENDURANCE", "WOTM_ARMY_TRAINING",
                                             "WOTM_HIDEHUD",    "WOTM_DPADTARGET", "WOTM_ARCADE_CPUS", "WOTM_LMS_RESPAWNS", "WOTM_VERSUSWINS",
-                                            "WOTM_CURSOR",     "WOTM_DISCORD"};
+                                            "WOTM_CURSOR",     "WOTM_DISCORD",    "WOTM_RA_SOUND",    "WOTM_RA_POSITION", "WOTM_RA_EFFECT",
+                                            "WOTM_RA_DESCRIPTION"};
 inline constexpr int kDefault[kKeys] = {720, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 5, 0, 100, 0, 0, 1, 0, 1, 1,
-                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1};
+                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0, 0};
 inline constexpr const char *kPromptNames[] = {"auto", "original", "keyboard", "xbox", "playstation", "nintendo"};
 inline constexpr int kPromptStyles = 6;
 enum PromptStyle { PromptAuto, PromptOriginal, PromptKeyboard, PromptXbox, PromptPs, PromptNintendo };
 inline constexpr const char *kConfirmNames[] = {"bottom", "right"};
+inline constexpr const char *kRaSoundNames[] = {"confirm", "move", "off"};
+inline constexpr const char *kRaPosNames[] = {"top", "top-right", "bottom-right", "bottom-left"};
+inline constexpr const char *kRaFxNames[] = {"slide", "fade"};
+struct Names { const char *const *name; int n; };
+inline constexpr Names raNames(Key k)   // as tres do pop-up de conquista, gravadas pelo nome
+{
+    return k == RaSound ? Names{kRaSoundNames, 3} : k == RaPos ? Names{kRaPosNames, 4} : Names{kRaFxNames, 2};
+}
 
 // Escolhas que o painel percorre
 inline constexpr int kResolutions[] = {0, 448, 720, 1080, 1440, 2160};   // 0 = a da janela
@@ -98,7 +111,7 @@ inline constexpr float kAspectRatio[] = {0.f, 4.f / 3.f, 16.f / 9.f, 16.f / 10.f
 inline constexpr int kAspects = 6;
 
 inline std::atomic<int> g_val[kKeys] = {720, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 5, 0, 100, 0, 0, 1, 0, 1, 1,
-                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1};
+                                        0, 2, 60, 50, 3, 1, 1, 1, 0, 0, 1, 3, 0, 1, 1, 1, 0, 2, 0, 0};
 // Primeira execucao de um jogador (sem settings.ini, com o arquivo ligado): por cima do kDefault, que segue valendo para os testes
 // (lote e corpus rodam com WOTM_SETTINGS=0), tela cheia sem borda, lock-on alternado, barras dos inimigos, narrador com o grito do
 // monstro e a resolucao do monitor (Res fica pendente ate a janela existir: resolveFirstRunRes, wotm_live.inc). Decisao do dono.
@@ -192,6 +205,12 @@ inline bool parse(Key k, const char *s, int &out)
         if (!std::strcmp(s, "hold")) { out = 2; return true; }
         out = std::clamp(std::atoi(s), 0, 2);
         return true;
+    case RaSound:
+    case RaPos:
+    case RaFx:
+        for (int i = 0; i < raNames(k).n; ++i)
+            if (!std::strcmp(s, raNames(k).name[i])) { out = i; return true; }
+        return false;
     case Interp: out = std::atoi(s) > 0 || !std::strcmp(s, "on") ? 1 : 0; return true;   // "redraw" (diagnostico da etapa 0) nao liga
     case KbSeparate: out = *s == '1' ? 1 : 0; return true;
     case Prompts:
@@ -218,6 +237,7 @@ inline std::string format(Key k, int v)
     if (k == Aspect) return kAspectNames[v > 0 && v < kAspects ? v : 0];
     if (k == Prompts) return kPromptNames[std::clamp(v, 0, kPromptStyles - 1)];
     if (k == MenuConfirm) return kConfirmNames[v ? 1 : 0];
+    if (k == RaSound || k == RaPos || k == RaFx) return raNames(k).name[std::clamp(v, 0, raNames(k).n - 1)];
     if (k == Res && v <= 0) return "window";
     if (k == TexFilter) return v <= 0 ? "bilinear" : v == 1 ? "trilinear" : std::to_string(v) + "x";
     return std::to_string(v);

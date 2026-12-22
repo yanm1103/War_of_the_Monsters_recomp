@@ -134,6 +134,8 @@ WotmFreeCamPose g_wotmFreeCamPose;
 #include "wotm_lms.inc"
 // Cartao do Discord (opcao DISCORD RICH PRESENCE, WOTM_DISCORD): modo, monstros e fase
 #include "wotm_discord.inc"
+// RetroAchievements (WOTM_RA=1, prototipo)
+#include "wotm_ra.inc"
 
 namespace
 {
@@ -1070,6 +1072,7 @@ namespace
             }
             if (slot == 0 && g_wotmCheatWin.exchange(false))
             {
+                g_wotmCheated = std::max(1, g_wotmCheated.load());
                 wotm_lms::cheatWin();   // last monster standing: as CPUs derrubadas nao renascem
                 int32_t ais = static_cast<int32_t>(READ32(kGame + 0x1203E0));   // m_numAIs (0 no Capitolio, que o skipToFinalEnding resolve)
                 int killed = 0;
@@ -1094,7 +1097,8 @@ namespace
                 std::fprintf(stderr, "[debug] vencer a luta: %d IA(s) derrubada(s) de %d\n", killed, ais);
             }
             if (const uint32_t mask = g_wotmCheatKill.exchange(0))
-            {   // matar (tecla 8 do menu F1, WOTM_COOPKILL): o primeiro jogador atualizado no quadro aplica em todos os da mascara
+            {
+                g_wotmCheated = std::max(1, g_wotmCheated.load());   // matar (tecla 8 do menu F1, WOTM_COOPKILL): o primeiro jogador atualizado no quadro aplica em todos os da mascara
                 int done = 0;
                 for (int32_t i = 0; i < 4; ++i)
                     if (mask & (1u << i))
@@ -1226,6 +1230,7 @@ namespace
         {
             wotm_save::poll(rdram);   // tokens e destraves que mudaram fora de uma gravacao vao para o save.json
             wotm_discord::poll(rdram);
+            wotm_ra::poll(rdram);
             const uint32_t ra = GPR_U32(ctx, 31);
             if (g_fieldLog)
             {
@@ -3381,6 +3386,7 @@ void wotmInstallOverrides(PS2Runtime &runtime, const std::string &elfPath)
     wotmArmyInstall(runtime);   // antes do treino: o takeHit dele fica por fora
     wotmTrainingInstall(runtime);   // por ultimo: o gancho mais de fora do update/takeHit/takeDamage (ve o dano que as trapacas deixam)
     wotm_discord::install(runtime);
+    wotm_ra::install();
     wotmArcadeInstall(runtime);   // depois de tudo: o userintMain dele fica por fora do da WOTM_MATCH e das fases custom
     wotmLmsInstall(runtime);   // depois do arcade: os ganchos de fim de luta dele ficam por fora
     if (g_minRate > 0)
