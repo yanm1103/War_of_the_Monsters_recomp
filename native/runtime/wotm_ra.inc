@@ -112,7 +112,7 @@ void poll(uint8_t *rdram)
     static WotmRaUnlock s_u;
     while (g_unlock(&s_u))
     {
-        Unlock u{s_u.title, s_u.text, s_u.points, s_u.id >= kRaNoticeId, {s_u.badge, s_u.badge + s_u.badgeSize}};
+        Unlock u{s_u.title, s_u.text, s_u.points, false, {s_u.badge, s_u.badge + s_u.badgeSize}};
         std::lock_guard<std::mutex> lk(sh.m);
         sh.unlocks.push_back(std::move(u));
     }

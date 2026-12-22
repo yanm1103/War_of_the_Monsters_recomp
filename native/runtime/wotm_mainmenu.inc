@@ -202,7 +202,7 @@ static int g_tab = TabVideo;
 static int g_optSel[kTabs] = {};
 constexpr int kVisRows = 7;   // linhas do painel que cabem; a aba CONTROLS rola
 // aba VIDEO: linhas mais baixas e juntas, as 9 ao lado da previa da opcao (panelLayout, wotm_preview.hpp)
-static int visRows(int tab) { return tab == TabVideo ? 9 : kVisRows; }
+static int visRows(int tab) { return tab == TabVideo ? 9 : tab == TabRa ? 8 : kVisRows; }
 
 // Aba CONTROLS: as opcoes da aba (teclado separado, icones, confirmar nos menus, vibracao), qual mapa a lista mostra (teclado ou gamepads), um
 // botao do PS2 por linha e a volta ao padrao
@@ -493,7 +493,7 @@ static int g_gridSel = 0, g_gridTop = 0;   // celula escolhida e primeira fileir
 // Aba ACHIEVEMENTS (RetroAchievements, wotm_ra.h): as linhas mudam com o estado da conta. O usuario e a senha sao digitados no teclado:
 // a janela junta os caracteres (raTypePoll) e a thread do EE atende o fim (raTypeInput). A senha so existe aqui ate o pedido de login.
 namespace ra = wotm_ra;
-enum RaRow { RaNone, RaUser, RaPass, RaLogin, RaAccount, RaUnlocked, RaState, RaSound, RaPos, RaFx, RaLogout, kRaRowMax = 7 };
+enum RaRow { RaNone, RaUser, RaPass, RaLogin, RaAccount, RaUnlocked, RaState, RaSound, RaPos, RaFx, RaTest, RaLogout, kRaRowMax = 8 };
 constexpr Opt kRaOpts[3] = {   // RaSound, RaPos e RaFx: o pop-up de conquista (wotm_rapopup.inc)
     {st::RaSound, "SOUND", "PLAYS A SOUND EFFECT WHEN YOU UNLOCK AN ACHIEVEMENT"},
     {st::RaPos, "POP-UP", "WHERE THE POP-UP SHOWS WHEN YOU UNLOCK AN ACHIEVEMENT"},
@@ -514,13 +514,13 @@ static int raRows(int out[kRaRowMax])
     if (!sh.ready)
         out[n++] = RaNone;
     else if (sh.status.state == kRaLoggedOut)
-        out[n++] = RaUser, out[n++] = RaPass, out[n++] = RaLogin, out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx;
+        out[n++] = RaUser, out[n++] = RaPass, out[n++] = RaLogin, out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaTest;
     else
     {
         out[n++] = RaAccount;
         if (sh.status.state == kRaLoggedIn)
             out[n++] = RaUnlocked, out[n++] = RaState;
-        out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx;
+        out[n++] = RaSound, out[n++] = RaPos, out[n++] = RaFx, out[n++] = RaTest;
         out[n++] = RaLogout;
     }
     return n;
@@ -978,6 +978,15 @@ static void raInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, int 
     }
     else if (row == RaLogin)
         raLogin();
+    else if (row == RaTest)
+    {   // um pop-up de mentira, sem passar pela conta; o som e o do proprio pop-up
+        ra::Unlock u{"TEST ACHIEVEMENT", "THIS IS HOW THE POP-UP LOOKS WHEN YOU UNLOCK AN ACHIEVEMENT", 10, true, {}};
+        ra::Shared &sh = ra::shared();
+        std::lock_guard<std::mutex> lk(sh.m);
+        std::erase_if(sh.unlocks, [](const ra::Unlock &o) { return o.test; });
+        sh.unlocks.push_back(std::move(u));
+        return;
+    }
     else if (row == RaLogout)
     {
         ra::Shared &sh = ra::shared();
@@ -1984,10 +1993,12 @@ static PanelLayout panelLayout(int tab, bool preview, bool training = false)
         return {lineH * kVideoStep, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true,
                 Rectangle{W * 0.665f, mid - bh * 0.5f - 20.f, bw, bh}};
     }
-    if (tab == TabRa && preview && raReady())   // colunas da VIDEO, no passo das outras abas
+    if (tab == TabRa && raReady())   // 8 linhas; com a previa, as colunas da VIDEO
     {
+        const float step = lineH * 0.87f;
+        if (!preview) return {step, 50.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
         const float bw = W * 0.30f, bh = bw * 0.75f, mid = lineH * 5.2f;
-        return {lineH, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true, Rectangle{W * 0.665f, mid - bh * 0.5f, bw, bh}};
+        return {step, 46.f, W * 0.06f, W * 0.645f, visRows(tab), true, Rectangle{W * 0.665f, mid - bh * 0.5f, bw, bh}};
     }
     return {lineH, 54.f, W * 0.10f, W * 0.97f, visRows(tab), false, {}};
 }
@@ -2339,12 +2350,13 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
             case RaState:
                 p = PRow{"ACHIEVEMENTS", paused ? "PAUSED" : "ON", paused ? raHint.c_str() : "TURNED OFF WHEN USING CHEATS, CUSTOM MONSTERS, STAGES OR MODES", false, KRa, -1, true};
                 break;
+            case RaTest: p = PRow{"TEST POP-UP", "", "SHOWS A POP-UP WITH THE OPTIONS ABOVE. NOTHING IS UNLOCKED", false, KRa}; break;
             case RaLogout: p = PRow{"LOG OUT", "", "LEAVES THIS ACCOUNT. LOGGING IN AGAIN NEEDS THE PASSWORD", false, KRa}; break;
             default: p = PRow{"RETROACHIEVEMENTS", "NOT AVAILABLE", "WOTM_RA.DLL IS NOT IN THE FOLDER OF THE GAME", false, KRa, -1, true}; break;
             }
             p.typing = g_ra.row && raIds[i] == g_ra.row;
             if (p.typing) p.hint = "TYPE IT ON THE KEYBOARD. CTRL AND V PASTES";
-            else if (err && raIds[i] != RaState) p.hint = err = (raErr = s.error).c_str();
+            else if (err && raIds[i] != RaState && raIds[i] != RaTest) p.hint = err = (raErr = s.error).c_str();
         }
     }
     else if (tab != TabControls)
@@ -2549,7 +2561,7 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
     else if (kind == KRa && !rows[v.opt].locked)
     {
         const int id = raIds[v.opt];
-        wotm_legend::post({{tabs1, tabs2, "TABS"}, {ok, {}, id == RaLogin ? "LOG IN" : id == RaLogout ? "LOG OUT" : "TYPE"}, {back, {}, "BACK"}}, la, bar);
+        wotm_legend::post({{tabs1, tabs2, "TABS"}, {ok, {}, id == RaLogin ? "LOG IN" : id == RaLogout ? "LOG OUT" : id == RaTest ? "SHOW" : "TYPE"}, {back, {}, "BACK"}}, la, bar);
     }
     else if (kind == KCapture)
     {

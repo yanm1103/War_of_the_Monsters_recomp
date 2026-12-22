@@ -17,10 +17,9 @@ struct WotmRaStatus
     char user[64];
     char error[160];            // ultimo erro, em ingles; vazio sem erro
 };
-constexpr uint32_t kRaNoticeId = 101000000u;   // deste id em diante: avisos do servidor ("Unknown Emulator") no formato de conquista
 struct WotmRaUnlock             // uma conquista desbloqueada (wotmRaUnlock)
 {
-    uint32_t id, points;
+    uint32_t points;
     char title[128], text[384];
     uint32_t badgeSize;         // PNG do emblema; 0: nao chegou
     uint8_t badge[128 * 1024];
@@ -34,7 +33,7 @@ struct Unlock
 {
     std::string title, text;
     uint32_t points = 0;
-    bool notice = false;        // aviso do servidor deles (kRaNoticeId), nao uma conquista
+    bool test = false;          // a linha TEST POP-UP do painel
     std::vector<uint8_t> badge;
 };
 // Tudo na thread do EE (panelInput e poll), menos as leituras do desenho e a fila do pop-up: por isso o mutex

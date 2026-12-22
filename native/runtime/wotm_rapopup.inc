@@ -10,6 +10,7 @@ constexpr int kTW = 1100, kTH = 260;   // textura; a altura usada depende das li
 constexpr float kHold = 5.f;           // segundos parado
 static RenderTexture2D g_rt{};
 static float g_h = 0.f;                // altura usada da textura
+static bool g_test = false;            // o da tela e o do TEST POP-UP: outro teste entra no lugar dele
 static float g_t = -1.f;               // segundos na tela, contados por apresentacao; < 0: nenhum pop-up
 
 static std::string upper(const std::string &s)   // a fonte do jogo so tem maiusculas ASCII
@@ -40,15 +41,16 @@ static std::vector<std::string> wrap(const std::string &s, size_t cols, size_t m
 static void prepare(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0)
 {
     using namespace wotm_mainmenu;
-    if (g_t >= 0.f || !tex0) return;   // sem a fonte do jogo ainda (nenhum texto desde o boot): a fila espera
+    if ((g_t >= 0.f && !g_test) || !tex0) return;   // sem a fonte do jogo ainda (nenhum texto desde o boot): a fila espera
     ra::Unlock u;
     {
         ra::Shared &sh = ra::shared();
         std::lock_guard<std::mutex> lk(sh.m);
-        if (sh.unlocks.empty()) return;
+        if (sh.unlocks.empty() || (g_t >= 0.f && !sh.unlocks.front().test)) return;
         u = std::move(sh.unlocks.front());
         sh.unlocks.pop_front();
     }
+    g_test = u.test;
     if (!g_rt.id) g_rt = LoadRenderTexture(kTW, kTH);
     constexpr float W = float(kTW), icon = 150.f, pad = 24.f, x0 = pad * 2.f + icon, textW = W - x0 - pad;
     constexpr float headH = 24.f, titleH = 38.f, textH = 27.f, lineH = 36.f;
@@ -81,7 +83,7 @@ static void prepare(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0)
         DrawRectangleRounded(pic, 0.14f, 8, Color{60, 50, 40, 200});
         pop::trophy(pic, Color{255, 214, 120, 255});
     }
-    labelLeft(q, ram, tex0, u.notice ? "RETROACHIEVEMENTS" : "ACHIEVEMENT UNLOCKED", x0, 32.f, headH, kDim, kTW, kTH);
+    labelLeft(q, ram, tex0, "ACHIEVEMENT UNLOCKED", x0, 32.f, headH, kDim, kTW, kTH);
     if (u.points)
     {
         const std::string p = std::to_string(u.points) + (u.points == 1 ? " POINT" : " POINTS");
@@ -98,7 +100,7 @@ static void prepare(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0)
     GenTextureMipmaps(&g_rt.texture);   // na tela ele fica menor que a textura
     SetTextureFilter(g_rt.texture, TEXTURE_FILTER_TRILINEAR);
     g_t = 0.f;
-    const int sound = u.notice ? 0 : raSoundId(st::get(st::RaSound));
+    const int sound = raSoundId(st::get(st::RaSound));
 #ifdef WOTM_HAVE_SND
     if (sound) wotm_snd_hooks::playPanelSfx(sound);
 #endif

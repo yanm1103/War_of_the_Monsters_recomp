@@ -142,7 +142,7 @@ uint32_t readMemory(uint32_t a, uint8_t *out, uint32_t n, rc_client_t *) { retur
 struct Pending
 {
     std::string title, text;
-    uint32_t id, points;
+    uint32_t points;
     ULONGLONG until;
     std::shared_ptr<Reply> badge;   // status 0 ate a resposta chegar; protegido por g_m
 };
@@ -151,7 +151,7 @@ void queueUnlock(const rc_client_achievement_t *a)
 {
     auto badge = std::make_shared<Reply>();
     badge->status = 0;
-    g_unlocks.push_back({a->title, a->description, a->id, a->points, GetTickCount64() + 2000, badge});
+    g_unlocks.push_back({a->title, a->description, a->points, GetTickCount64() + 2000, badge});
     std::thread([badge, url = std::string(a->badge_url ? a->badge_url : "")] {
         Reply r = http(url, "", "");
         std::lock_guard<std::mutex> lk(g_m);
@@ -163,7 +163,9 @@ void onEvent(const rc_client_event_t *e, rc_client_t *)
 {
     if (e->type == RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED)
     {
-        queueUnlock(e->achievement);
+        // de 101000000 em diante sao avisos do servidor ("Unknown Emulator") no formato de conquista: so no log (decisao do dono)
+        if (e->achievement->id < 101000000u)
+            queueUnlock(e->achievement);
         std::fprintf(stderr, "[ra] CONQUISTA %u: %s (%u) - %s\n", e->achievement->id, e->achievement->title, e->achievement->points,
                      e->achievement->description);
     }
@@ -340,7 +342,6 @@ extern "C" __declspec(dllexport) int wotmRaUnlock(WotmRaUnlock *out)
         out->badgeSize = p.badge->status == 200 && p.badge->body.size() <= sizeof out->badge ? uint32_t(p.badge->body.size()) : 0;
         std::memcpy(out->badge, p.badge->body.data(), out->badgeSize);
     }
-    out->id = p.id;
     out->points = p.points;
     std::snprintf(out->title, sizeof out->title, "%s", p.title.c_str());
     std::snprintf(out->text, sizeof out->text, "%s", p.text.c_str());
