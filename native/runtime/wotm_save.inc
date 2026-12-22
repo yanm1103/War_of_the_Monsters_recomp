@@ -967,10 +967,16 @@ namespace wotm_save
         if (const wotm::mods::Custom *cu = customOfCostume(mon, costume))
         {
             std::string n = cu->name;
-            for (size_t i = 0; i < n.size(); ++i)
+            for (size_t i = 0; i < n.size();)
             {
-                const unsigned char ch = static_cast<unsigned char>(n[i]);
-                n[i] = char(i == 0 || n[i - 1] == ' ' ? std::toupper(ch) : std::tolower(ch));
+                const size_t e = std::min(n.find(' ', i), n.size());
+                if (n.substr(i, e - i).find_first_of("AEIOUYaeiouy0123456789") != std::string::npos)   // sem vogal e sigla ("CJ"): fica como esta
+                    for (size_t k = i; k < e; ++k)
+                    {
+                        const unsigned char ch = static_cast<unsigned char>(n[k]);
+                        n[k] = char(k == i ? std::toupper(ch) : std::tolower(ch));
+                    }
+                i = e + 1;
             }
             return n;
         }
