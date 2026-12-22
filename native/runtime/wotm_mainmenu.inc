@@ -2285,10 +2285,10 @@ static void renderPanel(wotm::Scene &scene, const wotm::Ram &ram, uint64_t tex0,
             case RaAccount: p = PRow{"ACCOUNT", s.state == kRaLoggedIn ? upper(s.user) : "CONNECTING", "YOUR RETROACHIEVEMENTS ACCOUNT", false, KRa, -1, true}; break;
             case RaUnlocked:
                 p = PRow{"UNLOCKED", s.total ? std::to_string(s.unlocked) + " OF " + std::to_string(s.total) : "LOADING",
-                         "ACHIEVEMENTS OF THIS GAME YOUR ACCOUNT ALREADY HAS", false, KRa, -1, true};
+                         "YOUR UNLOCKED ACHIEVEMENTS", false, KRa, -1, true};
                 break;
             case RaState:
-                p = PRow{"ACHIEVEMENTS", paused ? "PAUSED" : "ON", paused ? raHint.c_str() : "CHEATS, CUSTOM MONSTERS AND STAGES, AND THE NEW MODES PAUSE THEM", false, KRa, -1, true};
+                p = PRow{"ACHIEVEMENTS", paused ? "PAUSED" : "ON", paused ? raHint.c_str() : "TURNED OFF WHEN USING CHEATS, CUSTOM MONSTERS, STAGES OR MODES", false, KRa, -1, true};
                 break;
             case RaLogout: p = PRow{"LOG OUT", "", "LEAVES THIS ACCOUNT. LOGGING IN AGAIN NEEDS THE PASSWORD", false, KRa}; break;
             default: p = PRow{"RETROACHIEVEMENTS", "NOT AVAILABLE", "WOTM_RA.DLL IS NOT IN THE FOLDER OF THE GAME", false, KRa, -1, true}; break;
