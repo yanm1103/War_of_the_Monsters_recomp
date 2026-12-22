@@ -1,6 +1,6 @@
-// wotm_ra.cpp: RetroAchievements (prototipo; NATIVE.md, "RetroAchievements"). Uma DLL a parte (tools/build_ra.bat), com a biblioteca
-// deles (rcheevos, MIT) dentro: o jogo a carrega se ela existir (native/runtime/wotm_ra.inc). O mesmo fonte da um programa de console
-// (WOTM_RA_LOGIN) que faz o login: o jogador digita a senha nele, e so o nome e o token que o servidor devolve vao para o arquivo.
+// wotm_ra.cpp: RetroAchievements (NATIVE.md, "RetroAchievements"). Uma DLL a parte (tools/build_ra.bat), com a biblioteca deles
+// (rcheevos, MIT) dentro: o jogo a carrega se ela existir (native/runtime/wotm_ra.inc). O login vem da aba ACHIEVEMENTS do painel; so o
+// nome e o token que o servidor devolve vao para o arquivo (retroachievements.ini).
 //
 // Regras deles para recomps (docs.retroachievements.org/general/recomps-and-decomps): so modo casual (hardcore sempre desligado), as
 // condicoes vem do servidor e quem as avalia e o rcheevos, User-Agent proprio, jogo identificado pelo hash do disco.
@@ -21,6 +21,8 @@
 #include "rc_client.h"
 #include "rc_consoles.h"
 #include "rc_hash.h"
+
+#include "../wotm_ra.h"
 
 #ifndef WOTM_VERSION
 #define WOTM_VERSION "0.0.0"
@@ -90,10 +92,11 @@ bool g_dump = false;   // WOTM_RA_DUMP: guarda a resposta com o set, para confer
 void serverCall(const rc_api_request_t *req, rc_client_server_callback_t cb, void *data, rc_client_t *)
 {
     std::thread([url = std::string(req->url), post = std::string(req->post_data ? req->post_data : ""),
-                 type = std::string(req->content_type ? req->content_type : "application/x-www-form-urlencoded"), cb, data] {
+                 type = std::string(req->content_type ? req->content_type : "application/x-www-form-urlencoded"), cb, data]() mutable {
         Reply r = http(url, post, type);
         if (g_dump && (post.find("r=achievementsets") != std::string::npos || post.find("r=patch") != std::string::npos))
             std::ofstream(g_dir + "/ra_set.json", std::ios::binary) << r.body;
+        wotm_ra::wipe(post);   // no login, tem a senha
         std::lock_guard<std::mutex> lk(g_m);
         g_ready.push_back([r = std::move(r), cb, data] {
             rc_api_server_response_t s{};
@@ -118,7 +121,6 @@ void pump()
 std::string iniPath() { return g_dir + "/retroachievements.ini"; }
 } // namespace
 
-#ifndef WOTM_RA_LOGIN
 // ------------------------------------------------------------------ DLL
 namespace
 {
@@ -127,6 +129,10 @@ ReadFn g_read = nullptr;
 rc_client_t *g_client = nullptr;
 std::string g_iso;
 bool g_loaded = false;
+int g_state = kRaLoggedOut;
+std::string g_error;
+std::string g_user, g_token;   // o login guardado
+ULONGLONG g_retryAt = 0;       // sem resposta do servidor no login guardado: hora da proxima tentativa (0: nenhuma)
 
 uint32_t readMemory(uint32_t a, uint8_t *out, uint32_t n, rc_client_t *) { return g_read(a, out, n); }
 
@@ -143,7 +149,11 @@ void onLoad(int result, const char *error, rc_client_t *c, void *)
 {
     if (result != RC_OK)
     {
-        std::fprintf(stderr, "[ra] set nao carregou: %s\n", error ? error : "?");
+        if (result != RC_ABORTED)   // RC_ABORTED: saiu da conta durante a carga
+        {
+            std::fprintf(stderr, "[ra] set nao carregou: %s\n", error ? error : "?");
+            g_error = "THE ACHIEVEMENTS DID NOT LOAD";
+        }
         return;
     }
     const rc_client_game_t *g = rc_client_get_game_info(c);
@@ -166,116 +176,143 @@ void onLoad(int result, const char *error, rc_client_t *c, void *)
     g_loaded = true;
 }
 
-void onLogin(int result, const char *error, rc_client_t *c, void *)
+void onLogin(int result, const char *error, rc_client_t *c, void *withPassword)
 {
-    if (result != RC_OK)
-    {
-        std::fprintf(stderr, "[ra] login recusado: %s\n", error ? error : "?");
+    if (result == RC_ABORTED)
         return;
+    const rc_client_user_t *u = result == RC_OK ? rc_client_get_user_info(c) : nullptr;
+    if (!u)
+    {
+        std::fprintf(stderr, "[ra] login recusado (%d): %s\n", result, error ? error : "?");
+        g_state = kRaLoggedOut;
+        if (result == RC_INVALID_CREDENTIALS)
+            g_error = withPassword ? "WRONG USER NAME OR PASSWORD" : "THE SAVED LOGIN IS NO LONGER VALID. LOG IN AGAIN";
+        else if (result == RC_EXPIRED_TOKEN)
+            g_error = "THE SAVED LOGIN IS NO LONGER VALID. LOG IN AGAIN";
+        else if (result == RC_ACCESS_DENIED)
+            g_error = "THIS ACCOUNT CANNOT LOG IN";
+        else
+        {
+            g_error = "NO ANSWER FROM RETROACHIEVEMENTS.ORG";
+            if (!withPassword)   // o login guardado tenta de novo sozinho
+                g_state = kRaConnecting, g_retryAt = GetTickCount64() + 60000;
+        }
+        return;
+    }
+    g_state = kRaLoggedIn;
+    g_error.clear();
+    if (withPassword)
+    {
+        g_user = u->username;
+        g_token = u->token;
+        std::ofstream f(iniPath(), std::ios::trunc | std::ios::binary);
+        f << g_user << '\n' << g_token << '\n';
+        f.close();
+        if (!f)
+        {
+            std::fprintf(stderr, "[ra] o login nao foi gravado em %s\n", iniPath().c_str());
+            g_error = "THE LOGIN COULD NOT BE SAVED";
+        }
     }
     std::fprintf(stderr, "[ra] login feito\n");
     rc_client_begin_identify_and_load_game(c, RC_CONSOLE_PLAYSTATION_2, g_iso.c_str(), nullptr, 0, onLoad, nullptr);
 }
 } // namespace
 
-extern "C" __declspec(dllexport) int wotmRaStart(ReadFn read, const char *iso, const char *dir)
+namespace
+{
+void tokenLogin()
+{
+    g_state = kRaConnecting;
+    g_retryAt = 0;
+    rc_client_begin_login_with_token(g_client, g_user.c_str(), g_token.c_str(), onLogin, nullptr);
+}
+} // namespace
+
+// Todas chamadas da mesma thread (a do EE).
+extern "C" __declspec(dllexport) void wotmRaStart(ReadFn read, const char *iso, const char *dir)
 {
     g_read = read;
     g_iso = iso;
     g_dir = dir;
     g_dump = std::getenv("WOTM_RA_DUMP") != nullptr;
-    std::string user, token;
-    std::ifstream f(iniPath());
-    if (!std::getline(f, user) || !std::getline(f, token))
-    {
-        std::fprintf(stderr, "[ra] sem login (%s); rode o wotm_ra_login.exe\n", iniPath().c_str());
-        return 0;
-    }
     g_client = rc_client_create(readMemory, serverCall);
     rc_client_set_hardcore_enabled(g_client, 0);   // regra deles para recomps: nunca 1
     rc_client_set_spectator_mode_enabled(g_client, 1);
     rc_client_set_encore_mode_enabled(g_client, 1);
     rc_client_set_event_handler(g_client, onEvent);
     rc_client_enable_logging(g_client, RC_CLIENT_LOG_LEVEL_WARN, [](const char *m, const rc_client_t *) { std::fprintf(stderr, "[ra] %s\n", m); });
-    rc_client_begin_login_with_token(g_client, user.c_str(), token.c_str(), onLogin, nullptr);
-    return 1;
+    std::ifstream f(iniPath());
+    if (std::getline(f, g_user) && std::getline(f, g_token) && !g_user.empty() && !g_token.empty())
+        tokenLogin();
+    else
+        std::fprintf(stderr, "[ra] sem login guardado\n");
 }
 
-// Uma vez por quadro, sempre da mesma thread. blocked: trapacas em uso (as condicoes nao andam)
-extern "C" __declspec(dllexport) void wotmRaFrame(int blocked)
+extern "C" __declspec(dllexport) void wotmRaLogout()
+{
+    if (!g_client)
+        return;
+    rc_client_logout(g_client);
+    g_loaded = false;
+    g_state = kRaLoggedOut;
+    g_retryAt = 0;
+    g_error.clear();
+    g_user.clear();
+    wotm_ra::wipe(g_token);
+    DeleteFileA(iniPath().c_str());
+    std::fprintf(stderr, "[ra] saiu da conta\n");
+}
+
+// A senha vai so para o servidor; o que fica guardado e o token que ele devolve (onLogin)
+extern "C" __declspec(dllexport) void wotmRaLogin(const char *user, const char *password)
+{
+    if (!g_client)
+        return;
+    rc_client_logout(g_client);
+    g_loaded = false;
+    g_retryAt = 0;
+    g_error.clear();
+    g_state = kRaConnecting;
+    static int s_withPassword = 1;
+    rc_client_begin_login_with_password(g_client, user, password, onLogin, &s_withPassword);
+}
+
+extern "C" __declspec(dllexport) void wotmRaStatus(WotmRaStatus *out)
+{
+    *out = {};
+    out->state = g_state;
+    std::snprintf(out->error, sizeof out->error, "%s", g_error.c_str());
+    if (const rc_client_user_t *u = g_client && g_state == kRaLoggedIn ? rc_client_get_user_info(g_client) : nullptr)
+        std::snprintf(out->user, sizeof out->user, "%s", u->display_name);
+    if (g_loaded)
+    {
+        rc_client_user_game_summary_t s{};
+        rc_client_get_user_game_summary(g_client, &s);
+        out->unlocked = s.num_unlocked_achievements;
+        out->total = s.num_core_achievements;
+    }
+}
+
+// Uma vez por quadro. blocked: por que as conquistas estao paradas (as condicoes nao andam); nullptr: valendo
+extern "C" __declspec(dllexport) void wotmRaFrame(const char *blocked)
 {
     if (!g_client)
         return;
     pump();
-    static int was = 0;
-    if (blocked != was)
+    if (g_retryAt && GetTickCount64() >= g_retryAt)
+        tokenLogin();
+    static std::string was;
+    const std::string now = blocked ? blocked : "";
+    if (now != was)
     {
-        was = blocked;
-        std::fprintf(stderr, "[ra] conquistas %s\n", blocked ? "paradas: trapaca ligada" : "de volta");
+        std::fprintf(stderr, "[ra] conquistas %s%s\n", blocked ? "paradas: " : "de volta", now.c_str());
         if (!blocked && g_loaded)
-            rc_client_reset(g_client);   // nada contado com a trapaca vale
+            rc_client_reset(g_client);   // nada contado enquanto estavam paradas vale
+        was = now;
     }
     if (g_loaded && !blocked)
         rc_client_do_frame(g_client);
     else
         rc_client_idle(g_client);
 }
-
-#else
-// ------------------------------------------------------------------ wotm_ra_login.exe <pasta do settings.ini>
-int main(int argc, char **argv)
-{
-    if (argc < 2)
-    {
-        std::puts("usage: wotm_ra_login <folder of settings.ini>");
-        return 1;
-    }
-    g_dir = argv[1];
-    char user[128] = {}, pass[256] = {};
-    std::printf("RetroAchievements login\nThe password is sent only to retroachievements.org and is not saved.\n\nUser name: ");
-    std::fflush(stdout);
-    if (!std::fgets(user, sizeof(user), stdin))
-        return 1;
-    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
-    DWORD mode = 0;
-    if (!GetConsoleMode(in, &mode))   // so de um console: sem eco nao da para garantir em outro lugar
-    {
-        std::puts("run it in a console window");
-        return 1;
-    }
-    std::printf("Password (hidden while you type): ");
-    std::fflush(stdout);
-    SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT);
-    const bool ok = std::fgets(pass, sizeof(pass), stdin) != nullptr;
-    SetConsoleMode(in, mode);
-    std::puts("");
-    user[std::strcspn(user, "\r\n")] = pass[std::strcspn(pass, "\r\n")] = 0;
-    if (!ok || !*user || !*pass)
-        return 1;
-    static int done = 0;   // 1 feito, 2 falhou
-    rc_client_t *c = rc_client_create([](uint32_t, uint8_t *, uint32_t, rc_client_t *) { return 0u; }, serverCall);
-    rc_client_set_hardcore_enabled(c, 0);
-    rc_client_begin_login_with_password(c, user, pass, [](int result, const char *error, rc_client_t *cl, void *) {
-        const rc_client_user_t *u = rc_client_get_user_info(cl);
-        if (result != RC_OK || !u)
-        {
-            std::printf("Login failed: %s\n", error ? error : "?");
-            done = 2;
-            return;
-        }
-        std::ofstream f(iniPath(), std::ios::trunc | std::ios::binary);
-        f << u->username << '\n' << u->token << '\n';
-        f.close();
-        std::printf(f ? "Logged in as %s.\n" : "Logged in as %s, but the token could not be saved.\n", u->display_name);
-        done = f ? 1 : 2;
-    }, nullptr);
-    SecureZeroMemory(pass, sizeof(pass));
-    while (!done)
-    {
-        pump();
-        Sleep(50);
-    }
-    rc_client_destroy(c);
-    return done == 1 ? 0 : 1;
-}
-#endif

@@ -436,6 +436,7 @@ inline uint32_t levelSignature(const wotm::Ram &ram)
 } // namespace wotm_live
 
 // Desenha a fase lida da RAM (sem VU1/GS) por cima do quadro; devolve falso (e nao desenha) quando nao ha fase carregada.
+void wotmRaTypePoll();   // wotm_mainmenu.inc
 namespace wotm_live
 {
 static bool g_hideFps = false;   // replay (--vu1cmp, wotm_vu1check.inc): imagem nativa sem o contador de FPS
@@ -726,6 +727,7 @@ static void applyVideoSettings()
 // ser a do ultimo tipo usado (sem borda ou exclusiva).
 static void fullscreenKey()
 {
+    ::wotmRaTypePoll();   // usuario e senha da aba ACHIEVEMENTS
     if (!g_localCollect && !g_hideFps && IsKeyPressed(KEY_F11))
     {
         namespace st = wotm::settings;
