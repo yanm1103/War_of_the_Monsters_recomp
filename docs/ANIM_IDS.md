@@ -156,8 +156,8 @@ Ultra-V's sword (crowd control) is a set of rigid parts on the right hand that o
 | 151 | 0x97 | additive flinch: pushed along -x | same | add | 0-12 | all but Gol | certain (side: likely) |
 | 152 | 0x98 | additive flinch: pushed forward (hit from behind) | same | add | 0-12 | all but Gol | likely |
 | 153 | 0x99 | additive flinch: pushed back (hit from the front) | same | add | 0-12 | all but Gol | likely |
-| 154 | 0x9A | head look-at layer (first axis, yaw) | Monster::initAfterDbLoad, updateLookAt | layer | 0-40 | all but Con,Gol | likely |
-| 155 | 0x9B | head look-at layer (second axis, pitch) | same | layer | 0-40 | all but Con,Gol | likely |
+| 154 | 0x9A | head look-at additive layer (`BLEND_ADDITIVE`, always on) (first axis, yaw) | Monster::initAfterDbLoad, updateLookAt | layer | 0-40 | all but Con,Gol | likely |
+| 155 | 0x9B | head look-at additive layer (`BLEND_ADDITIVE`, always on) (second axis, pitch) | same | layer | 0-40 | all but Con,Gol | likely |
 | 156 | 0x9C | air leg override (legs when off the ground outside the jump states) | Monster::updateAirLegOverride | layer | 0-2; 0-40 | all but Zor,Gol | certain |
 | 160 | 0xA0 | special (circle+triangle with the meter): windup. Ultra-V: throws the grapple-hook chain | SpecialStates (all), move_list_especiais | one | 0-80 | all | certain |
 | 161 | 0xA1 | special: active loop; Congar's StateSonicRoar adds it on top as an additive blend (`BLEND_ADDITIVE`, priority 999, like 167) | same | loop | 70-106 | all | certain |
