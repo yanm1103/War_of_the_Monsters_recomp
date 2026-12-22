@@ -12,6 +12,9 @@ constexpr uint32_t kCheatCloak = 1u << 4;         // CLOAK sempre ligado
 constexpr uint32_t kCheatGod = 1u << 5;           // m_godMode do proprio jogo
 
 extern std::atomic<uint32_t> g_wotmCheats;
+// Trapaca de uma vez (vencer, derrubar, destravar ou travar tudo) usada: para as conquistas (wotm_ra.inc). 1 = ate a volta aos menus,
+// 2 = ate fechar o jogo (o save mudou)
+inline std::atomic<int> g_wotmCheated{0};
 extern std::atomic<bool> g_wotmCheatWin;          // pedido de "vencer a luta" (consumido no quadro seguinte)
 // Pedido de "matar": mascara de jogadores (bit i = m_monsters[i], i 0..3; 0 = nenhum pedido). Consumido no quadro seguinte:
 // cada jogador vivo da mascara leva um takeDamage que o derruba (o caminho normal da morte: vidas, renascer, sair).

@@ -845,6 +845,7 @@ static void cheatsInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, 
         g_cheatArm = r;
     else
     {
+        g_wotmCheated = 2;
         const int n = wotmSetAllUnlocks(rdram, r == ChUnlock);
         g_cheatArm = -1;
         std::fprintf(stderr, "[debug] painel: %s, %d entradas do destrave mudaram\n", r == ChUnlock ? "destravar tudo" : "travar tudo", n);

@@ -1072,6 +1072,7 @@ namespace
             }
             if (slot == 0 && g_wotmCheatWin.exchange(false))
             {
+                g_wotmCheated = std::max(1, g_wotmCheated.load());
                 wotm_lms::cheatWin();   // last monster standing: as CPUs derrubadas nao renascem
                 int32_t ais = static_cast<int32_t>(READ32(kGame + 0x1203E0));   // m_numAIs (0 no Capitolio, que o skipToFinalEnding resolve)
                 int killed = 0;
@@ -1096,7 +1097,8 @@ namespace
                 std::fprintf(stderr, "[debug] vencer a luta: %d IA(s) derrubada(s) de %d\n", killed, ais);
             }
             if (const uint32_t mask = g_wotmCheatKill.exchange(0))
-            {   // matar (tecla 8 do menu F1, WOTM_COOPKILL): o primeiro jogador atualizado no quadro aplica em todos os da mascara
+            {
+                g_wotmCheated = std::max(1, g_wotmCheated.load());   // matar (tecla 8 do menu F1, WOTM_COOPKILL): o primeiro jogador atualizado no quadro aplica em todos os da mascara
                 int done = 0;
                 for (int32_t i = 0; i < 4; ++i)
                     if (mask & (1u << i))

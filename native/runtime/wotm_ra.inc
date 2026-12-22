@@ -35,11 +35,12 @@ void poll(const uint8_t *rdram)
     if (!g_frame)
         return;
     g_ram = rdram;
+    static const bool s_noBlock = std::getenv("WOTM_RA_NOBLOCK") != nullptr;   // testes: vencer com a trapaca conta
     static bool s_started = false, s_ok = false;
     if (!s_started)
         s_started = true, s_ok = g_start && g_start(&read, g_iso.c_str(), g_dir.c_str());
     if (s_ok)
-        g_frame(g_wotmCheats.load(std::memory_order_relaxed) != 0u);
+        g_frame(!s_noBlock && (g_wotmCheats.load(std::memory_order_relaxed) != 0u || g_wotmCheated.load(std::memory_order_relaxed) != 0));
 }
 
 void install()
