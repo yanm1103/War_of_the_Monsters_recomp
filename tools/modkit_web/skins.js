@@ -180,7 +180,7 @@ async function skinPanel(g, body, label) {
   const radios = costumeRadios('panelBase', p.prefix, p.game && b0 < 0 ? 0 : b0, p.costumes,
     p.game ? null : ['As ' + (p.custom_name || d.monster || 'the monster'), -1, p.custom_pic]);
   const baseHint = el('div', 'dim', p.own_model
-    ? 'This skin has its own 3D model and textures: the base costume only gives the sounds.'
+    ? 'This skin has its own 3D model and textures: the base costume only gives the sounds the skin does not replace.'
     : 'The disc costume whose model, textures and sounds this skin starts from; its PNGs go over them.');
   const baseBox = el('div');
   baseBox.append(radios, baseHint);
@@ -243,7 +243,13 @@ async function skinPanel(g, body, label) {
     'monster\'s logo when this skin is chosen.';
   const hudMake = button('or create it from the model →', () => pages.show('Portrait'), 'hudmake');
   hudMake.title = 'Frame the 3D model as you want it: the portrait is made from it, over black with the white outline.';
-  tSet.append(row('HUD portrait', hud), row('', hudMake), logoRow);
+  const snd = el('div', 'inline');
+  snd.append(el('span', 'dim', p.sounds || (p.custom ? "the custom monster's" : "the monster's")),
+    button('Extract sounds', () => runSkin('skin_sounds', { sid })));
+  const sndRow = row('Sounds', snd);
+  sndRow.title = 'Extracts the monster\'s sound bank as WAVs to this skin\'s files. The replaced ones make a bank of its own with ' +
+    '[Build mod], heard only with this skin.';
+  tSet.append(row('HUD portrait', hud), row('', hudMake), logoRow, sndRow);
   if (p.custom && p.custom_model && !p.own_model) {   // a custom with a model of its own, a skin without: the game shows the base's
     tSet.prepend(el('div', 'warnbox', 'This skin has no 3D model of its own, so in the game it shows the base type\'s disc ' +
       'costume, not ' + (p.custom_name || 'the custom monster') + '. Copy its model to start from it (the skin\'s PNGs are replaced).'));

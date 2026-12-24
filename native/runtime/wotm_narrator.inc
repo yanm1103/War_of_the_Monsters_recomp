@@ -115,7 +115,7 @@ static void play(const char *const *names)
 }
 
 // MONSTER CRY: o grito do monstro no lugar do nome (corta o MP3 que estiver tocando; sem grito, silencio). false = outra opcao, vale o MP3.
-// `bank`: o .BNK proprio de um custom (vazio = o do tipo, do disco)
+// `bank`: o .BNK proprio de uma skin ou de um custom (vazio = o do tipo, do disco)
 static bool cry(int monster, const std::filesystem::path &bank = {})
 {
     if (wotm::settings::get(wotm::settings::Announcer) != 2)
@@ -133,12 +133,12 @@ static bool cry(int monster, const std::filesystem::path &bank = {})
 }
 
 // Monstro confirmado (indice do jogo, m_monsterSel >> 5) num traje: o "narrator" da skin (skin.json), depois o do custom `cu`
-// (monster.json), depois o do tipo. Com MONSTER CRY, o grito do banco proprio do custom ou o do tipo.
+// (monster.json), depois o do tipo. Com MONSTER CRY, o grito do banco da skin, do custom ou do tipo.
 static void announceCostume(int monster, int costume, const wotm::mods::Custom *cu = nullptr)
 {
-    if (cry(monster, cu ? cu->bank : std::filesystem::path{}))
-        return;
     const wotm::mods::Skin *k = costume >= 4 ? wotm::mods::Registry::get().skinByIndex(monster, costume) : nullptr;
+    if (cry(monster, k && !k->bank.empty() ? k->bank : cu ? cu->bank : std::filesystem::path{}))
+        return;
     const char *const *t = namesOf(monster);
     const char *names[5] = {};
     int n = 0;

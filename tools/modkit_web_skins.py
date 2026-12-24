@@ -198,6 +198,22 @@ class SkinsMixin:
         return {"ok": self.run_fn("Setting the HUD portrait of %s..." % sid,
                                   lambda: modkit.skin_portrait(disc, work, mods, mod, sid, src))}
 
+    def act_skin_sounds(self, d):
+        """Extract sounds of the skin's panel: its monster's sound bank as WAVs in the skin's work folder."""
+        sid = d["sid"]
+        disc, work, mods, mod = self.disc, self.work(), self.mods, self.mod
+        return {"ok": self.run_fn("Extracting the monster's sounds for skin %s..." % sid,
+                                  lambda: modkit.skin_sounds(disc, work, mods, mod, sid))}
+
+    def skin_sounds_status(self, sid):
+        d = os.path.join(self.work(), "skins", sid)
+        wavs = [n for n in sorted(os.listdir(d)) if modkit.BNK_RE.match(n)] if os.path.isdir(d) else []
+        if not wavs:
+            return None
+        st = modkit.load_state(self.work())["files"]
+        changed = sum(1 for n in wavs if st.get("skins/%s/%s" % (sid, n), {}).get("sha1") != modkit.sha1(os.path.join(d, n)))
+        return "%d sound(s) as WAV, %d replaced" % (len(wavs), changed)
+
     def act_skin_props(self, d):
         """The skin's panel: {"sid", "data", "kind", "prefix", "costumes", "custom_costume", "mesh"}."""
         sid = d["sid"]
@@ -221,7 +237,7 @@ class SkinsMixin:
                 "custom_model": bool(custom and modkit._custom_model_dir(self.work(), self.mods, self.mod, custom)),
                 "costumes": self.costumes_of(prefix) if prefix else [0, 1, 2, 3],
                 "custom_costume": custom["costume"] if custom else None,
-                "logo_ok": bool(self.skin_logo_of(sid)),
+                "logo_ok": bool(self.skin_logo_of(sid)), "sounds": self.skin_sounds_status(sid),
                 "portrait_pic": self.folder_portrait("skins/" + sid, *modkit.skin_costume(self.mods, self.mod, sid)),
                 "mesh": self.mesh_status("skin", sid, os.path.join(self.work(), "skins", sid))}
 

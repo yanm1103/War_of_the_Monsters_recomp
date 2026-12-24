@@ -10,6 +10,7 @@ pasta de trabalho (<mods>/_work/<mod>/, com o modkit.json dela), e o pack de um 
   python tools/modkit.py revert my_mod MON/lizard0_t0004.png # volta um arquivo da pasta de trabalho ao original do disco
   python tools/modkit.py skin new my_mod togera green --base 1 --name "GREEN TOGERA"   # skin nova: skin.json + PNGs do traje base
   python tools/modkit.py skin new my_mod goliath gold        # skin de um monstro custom (id do monster.json)
+  python tools/modkit.py skin sounds my_mod green           # sons do banco do monstro em WAV (banco so da skin)
   python tools/modkit.py monster new my_mod fire_togera --base togera --costume 2 --name "FIRE TOGERA" --ai   # monstro custom
   python tools/modkit.py monster new my_mod gold_goliath --base assboss       # de um chefe (traje e camera padrao do chefe)
   python tools/modkit.py monster portrait my_mod fire_togera retrato.png       # retrato do HUD (2:1)
@@ -468,14 +469,15 @@ def export(disc, work, pats, dest=None):
 
 
 def bank_dir(d):
-    """Pasta do disco do .BNK de um <banco>_sNNN.wav: o banco proprio de um custom (monsters/<id>/files) sai do banco do tipo em SND/."""
-    return "SND" if d.startswith("monsters/") else d
+    """Pasta do disco do .BNK de um <banco>_sNNN.wav: o banco proprio de uma skin (skins/<id>) ou de um custom
+    (monsters/<id>/files) sai do banco do tipo em SND/."""
+    return "SND" if d.startswith(("skins/", "monsters/")) else d
 
 
 def source_of(disc, rel):
     """Arquivo do disco de onde saiu um arquivo da pasta de trabalho ("MON/lizard0_t0004.png" -> "MON/LIZARD0.TEX"); None se nao achou."""
     d, n = os.path.split(rel.replace("\\", "/"))
-    if d.startswith("monsters/") and BNK_RE.match(n):   # som do banco proprio de um custom: saiu do banco do tipo em SND/
+    if d.startswith(("skins/", "monsters/")) and BNK_RE.match(n):   # som do banco proprio de uma skin ou de um custom: saiu do banco do tipo em SND/
         d = "SND"
     elif d.startswith("monsters/") and os.path.splitext(n)[1].upper() in (".CHR", ".AIC"):   # monster stats: de RST/
         d = "RST"
@@ -1538,6 +1540,19 @@ def monster_sounds(disc, work, mods, mod, cid):
         os.path.join(work, "monsters", cid, "files"), pack_hint(mod)))
 
 
+def skin_sounds(disc, work, mods, mod, sid):
+    """Sons do banco do monstro da skin (SND/<BANCO>.BNK), do disco para <work>/skins/<id>/ como <banco>_sNNN.wav. O pack monta
+    com os editados um .BNK na pasta da skin, que so ela toca (MODS.md, "Skins")."""
+    if sid not in list_skins(mods, mod):
+        raise SystemExit("sounds: no skin %r in mod %s (skin new first)" % (sid, mod))
+    prefix, _co = skin_costume(mods, mod, sid)
+    bank = MONSTER_BANKS.get(prefix)
+    if not bank:
+        raise SystemExit("sounds: the monster of skin %s has no sound bank the kit knows" % sid)
+    export(disc, work, ["SND/%s.BNK" % bank], dest="skins/%s" % sid)
+    print("replace the WAVs you want in %s (same number = same sound), then: %s" % (os.path.join(work, "skins", sid), pack_hint(mod)))
+
+
 # ---------------------------------------------------------------- malha nova no esqueleto do tipo (MODELS_3D.md, tools/ngpmesh.py)
 
 def mesh_target(mods, mod, kind, tid):
@@ -2227,10 +2242,14 @@ def check(disc, mods, only=None):
                         "AI of the custom (%s)" % ("difficulty " + n[-5] if len(n) > 4 and n[-5] in "012" else "difficulties without their own")
                     if size > 0xC000:
                         note += " WARNING: fixed-size format, the game reads only the first %d bytes" % 0xC000
-                elif not orig and rel.upper().startswith("MONSTERS/") and ext == ".BNK":
-                    note = "sound bank of the custom (in place of the base type's)"
+                elif not orig and rel.upper().startswith(("SKINS/", "MONSTERS/")) and ext == ".BNK":
                     parts = rel.split("/")
-                    bank = MONSTER_BANKS.get(base_prefix(str(_json_obj(os.path.join(mods, mod, parts[0], parts[1], "monster.json")).get("base", ""))))
+                    if parts[0].upper() == "SKINS":
+                        note = "sound bank of the skin (in place of the monster's)"
+                        bank = MONSTER_BANKS.get(skin_costume(mods, mod, parts[1])[0])
+                    else:
+                        note = "sound bank of the custom (in place of the base type's)"
+                        bank = MONSTER_BANKS.get(base_prefix(str(_json_obj(os.path.join(mods, mod, parts[0], parts[1], "monster.json")).get("base", ""))))
                     try:
                         nb = len(snd989.read_bnk(p)["sounds"])
                         nbase = len(snd989.read_bnk(disc_file(disc, "SND/%s.BNK" % bank))["sounds"]) if bank else 0
@@ -2396,10 +2415,12 @@ def main(argv):
                 raise SystemExit("skin rigged: --size is a number (1 = the base's height)")
             rigged_import(disc, w, mods, args[2], args[3], args[4], opts.get("turn"), opts.get("page", False), size,
                           embed=opts.get("embed", False), kind="skin")
+    elif args[0] == "skin" and len(args) == 4 and args[1] == "sounds":
+        skin_sounds(disc, work_of("skin sounds", args[2]), mods, args[2], args[3])
     elif args[0] == "skin":
         if len(args) != 5 or args[1] != "new":
             raise SystemExit("skin new <mod> <monster> <id> [--base N] [--name \"GREEN TOGERA\"] [--ai]\n"
-                             "skin mesh export <mod> <id>\nskin mesh check <mod> <id> <model.glb>\n"
+                             "skin sounds <mod> <id>\nskin mesh export <mod> <id>\nskin mesh check <mod> <id> <model.glb>\n"
                              "skin mesh import <mod> <id> [edited.glb]\n"
                              "skin anim import <mod> <id> [edited.glb]\n"
                              "skin rig <mod> <id> <rig.glb>   (a body of its own)\n"

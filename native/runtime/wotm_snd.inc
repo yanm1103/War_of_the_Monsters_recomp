@@ -372,7 +372,8 @@ void tankSound(uint8_t *rdram, R5900Context *ctx, PS2Runtime *rt)
     std::memcpy(rdram + (kBank12 & PS2_RAM_MASK), &bank, 4);
 }
 
-// Banco de som proprio de um custom (um .BNK na pasta "files", com os indices do banco do tipo; MODS.md, "Custom monsters"). Os
+// Banco de som proprio de um custom (um .BNK na pasta "files") ou de uma skin (um .BNK na pasta dela, que vence o do custom), com
+// os indices do banco do tipo (MODS.md, "Skins" e "Custom monsters"). Os
 // sons de um monstro saem de gSoundBanks[<tipo> - 1] (BANK_MECH no Goliath, BANK_FINAL no Jelly e na forma final), e quem os toca
 // sabe de qual Monster e: o MonsterSound (this +0xC), o WeaponSound do projetil (this = Weapon +0x64, dono pelo id em +0x120) e o
 // SuckerBugSound do inseto do Preytor (this = HomingBug +0x14, dono em +0xB0). Os ganchos trocam a entrada do tipo pelo banco do
@@ -382,12 +383,13 @@ void tankSound(uint8_t *rdram, R5900Context *ctx, PS2Runtime *rt)
 // arrasto que esta instancia toca do banco comum saem dele.
 }   // namespace wotm_snd_hooks
 const wotm::mods::Custom *wotmCustomOwnFiles(uint8_t *rdram, uint32_t monster);   // wotm_overrides.cpp (wotm_custom.inc)
+const wotm::mods::Skin *wotmSkinWithBank(uint8_t *rdram, uint32_t monster);
 namespace wotm_snd_hooks
 {
 constexpr uint32_t kMsMonster = 0xC, kWeaponSound = 0x64, kWeaponOwner = 0x120, kBugSound = 0x14, kBugOwner = 0xB0;
 constexpr uint32_t kTypeBits = 0x14, kMonsterId = 0x20, kMonsters = wotm::sym::shellGame + 0x120380u;   // TheGame::m_monsters[8]
 constexpr uint32_t kTakeHit = wotm::fn::playTakeHit__12MonsterSoundP7Monster;
-static uint32_t g_ownBankTypes = 0;   // bit por tipo de jogo com algum custom de banco proprio
+static uint32_t g_ownBankTypes = 0;   // bit por tipo de jogo com algum custom ou skin de banco proprio
 static uint32_t g_realBank[32];       // gSoundBanks[i] do jogo enquanto alguma troca esta de pe
 static int g_swapDepth[32];
 inline uint32_t rdU32(const uint8_t *rdram, uint32_t a) { uint32_t v; std::memcpy(&v, rdram + (a & PS2_RAM_MASK), 4); return v; }
@@ -402,7 +404,7 @@ inline int monsterBankSlot(uint32_t type)
 static bool g_specialBanks = false;   // algum custom com banco do especial emprestado (Custom::specialBank)
 static bool g_ambientBanks = false;   // algum custom com banco comum proprio (Custom::ambientBank)
 constexpr int kAmbientSlot = 21;      // BANK_AMBIENT: GenAmb_s.bnk (GenAm_ls.bnk nas lutas de 3 e 4, mesmos indices)
-uint32_t loadOwnBank(const wotm::mods::Custom &cu, const std::filesystem::path &p, const char *what)
+uint32_t loadOwnBank(const std::string &id, const std::filesystem::path &p, const char *what)
 {
     static std::map<std::string, uint32_t> s_banks;   // caminho -> handle (0 = nao carregou)
     const std::string key = p.string();
@@ -413,15 +415,16 @@ uint32_t loadOwnBank(const wotm::mods::Custom &cu, const std::filesystem::path &
     if (in)
         f.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     const uint32_t h = f.empty() ? 0u : Engine::get().loadBankData(f);
-    std::fprintf(stderr, "[snd] %s: %s %s %s %#x\n", cu.id.c_str(), what, p.filename().string().c_str(),
+    std::fprintf(stderr, "[snd] %s: %s %s %s %#x\n", id.c_str(), what, p.filename().string().c_str(),
                  h ? "no handle" : "NAO carregou (fica o do tipo)", h);
     return s_banks[key] = h;
 }
-uint32_t ownBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu, cu.bank, "banco de som proprio"); }
+uint32_t ownBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu.id, cu.bank, "banco de som proprio"); }
+uint32_t ownBank(const wotm::mods::Skin &k) { return loadOwnBank(k.monsterName + "/" + k.id, k.bank, "banco de som da skin"); }
 // Banco dos sons do especial emprestado: o jogo os toca do banco do dono (o do Robo-47 na entrada 1, que so carrega com ele na luta)
-uint32_t specialBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu, cu.specialBank, "banco do especial"); }
-uint32_t ambientBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu, cu.ambientBank, "banco comum proprio"); }
-// Carrega de antemao os bancos dos customs (no carregamento de um banco do jogo, entre telas), para o primeiro som da luta nao
+uint32_t specialBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu.id, cu.specialBank, "banco do especial"); }
+uint32_t ambientBank(const wotm::mods::Custom &cu) { return loadOwnBank(cu.id, cu.ambientBank, "banco comum proprio"); }
+// Carrega de antemao os bancos dos customs e das skins (no carregamento de um banco do jogo, entre telas), para o primeiro som da luta nao
 // esperar o disco
 void preloadOwnBanks()
 {
@@ -438,9 +441,12 @@ void preloadOwnBanks()
         if (!cu.ambientBank.empty() && ambientBank(cu))
             g_ambientBanks = true;
     }
+    for (const wotm::mods::Skin &k : wotm::mods::Registry::get().skins())
+        if (!k.bank.empty() && monsterBankSlot(uint32_t(k.monster)) >= 0 && ownBank(k))
+            g_ownBankTypes |= 1u << k.monster;
 }
 struct BankSwap { int slot = -1; uint32_t prev = 0; };
-// Poe em gSoundBanks o banco que o Monster `m` usa: o proprio (custom com .BNK) ou, dentro da troca de outro Monster do mesmo
+// Poe em gSoundBanks o banco que o Monster `m` usa: o proprio (skin ou custom com .BNK) ou, dentro da troca de outro Monster do mesmo
 // tipo, o do jogo de volta. false = nada a trocar.
 bool swapBankFor(uint8_t *rdram, uint32_t m, BankSwap &s)
 {
@@ -450,8 +456,10 @@ bool swapBankFor(uint8_t *rdram, uint32_t m, BankSwap &s)
     const int slot = type < 32 && (g_ownBankTypes >> type & 1u) ? monsterBankSlot(type) : -1;
     if (slot < 0)
         return false;
-    const wotm::mods::Custom *cu = wotmCustomOwnFiles(rdram, m);
-    uint32_t want = cu && !cu->bank.empty() ? ownBank(*cu) : 0u;
+    const wotm::mods::Skin *k = wotmSkinWithBank(rdram, m);
+    uint32_t want = k ? ownBank(*k) : 0u;
+    if (const wotm::mods::Custom *cu = want ? nullptr : wotmCustomOwnFiles(rdram, m); cu && !cu->bank.empty())
+        want = ownBank(*cu);
     if (!want && g_swapDepth[slot])
         want = g_realBank[slot];
     if (!want)

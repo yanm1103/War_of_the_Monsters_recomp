@@ -2196,6 +2196,15 @@ namespace wotm_custom
 // O custom de um Monster com o traje dos arquivos proprios (ou uma skin dele); nullptr = monstro do jogo. O banco de som proprio
 // (wotm_snd.inc, outro TU) pergunta por aqui.
 const wotm::mods::Custom *wotmCustomOwnFiles(uint8_t *rdram, uint32_t monster) { return wotm_custom::ownFilesCustom(rdram, monster); }
+// O .BNK da skin (skins/<id>/) que o Monster veste; nullptr = ele nao tem um
+const wotm::mods::Skin *wotmSkinWithBank(uint8_t *rdram, uint32_t monster)
+{
+    const int costume = monster ? wotm_custom::monsterCostume(rdram, monster) : -1;
+    if (costume < 4)
+        return nullptr;
+    const wotm::mods::Skin *k = wotm::mods::Registry::get().skinByIndex(int(wotm_custom::cRd32(rdram, monster + wotm_custom::kTypeBits) >> 5), costume);
+    return k && !k->bank.empty() ? k : nullptr;
+}
 
 // Depois do wotmSkinsInstall: embrulha os ganchos do SetAIMonster que ja estiverem registrados (WOTM_AIVSAI, skins).
 void wotmCustomInstall(PS2Runtime &runtime)

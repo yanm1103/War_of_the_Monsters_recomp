@@ -415,6 +415,7 @@ python tools/modkit.py export my_mod SND/LIZARD_S.BNK VAG/CITYAMB.VPK
 python tools/modkit.py pack my_mod [--inject]             # takes what changed to mods/my_mod/
 python tools/modkit.py check [my_mod]                     # checks names, sizes and texIds of the mods and the conflicts between them
 python tools/modkit.py revert my_mod MON/lizard0_t0004.png   # reverts a work folder file to the disc original
+python tools/modkit.py skin sounds my_mod green           # the monster's sound bank as WAVs (sounds of this skin only)
 python tools/modkit.py monster new my_mod fire_togera --base togera --costume 2 --name "FIRE TOGERA" [--ai]
     [--camera togera:200 | --camera none] [--narrator togera] [--no-textures]   # custom monster (section "Custom monsters")
 python tools/modkit.py monster portrait my_mod fire_togera retrato.png   # HUD portrait (2:1) and the portraitTex
@@ -496,7 +497,7 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
   custom's skin only shows up in its own list, never in the base monster's column nor in the AI draw; without `base`, the `costume`
   of `monster.json` applies.
 - `id`: lowercase letters, digits and `_` (without it, the folder name). The save stores `"ultra-v/roxo"`.
-- `name`: what the select screen shows. `base`: disc costume (0 to 3) that provides whatever the folder does not bring, and the costume's sounds.
+- `name`: what the select screen shows. `base`: disc costume (0 to 3) that provides whatever the folder does not bring.
   `ai`: whether drawn AIs can use it (default no). `narrator`: `narrator/<nome>.mp3` spoken when the skin is confirmed in a select
   screen (empty, or the file missing: the custom's `narrator`, then the type's). `fireColor`: the colour of the fire (`"#FF7A1E"`;
   empty = the custom's `fireColor`, then the game's); see `fireColor` under "Custom monsters". `shotColor`: the colour of the
@@ -517,6 +518,14 @@ A skin is a folder in `mods/<mod>/skins/<folder>/` with a `skin.json`:
     Blender through **Export 3D model** / **Import mesh...**, and edited animations through **Import animations...**
     (`skin mesh export|import`, `skin anim import`; "Mesh and animations from a 3D editor"). A body with a skeleton of its own
     comes through **Import rigged model...** or **Import character with animations...** (`skin rigged|rig`).
+  - **`.BNK`** (any name, by extension): own sound bank, in place of the monster's (`SND/<BANK>.BNK`) for everything the skin plays in
+    a fight and for its cry in the MONSTER CRY narrator. It keeps the numbering of the monster's bank (sound N plays where the game
+    asks for sound N), so it is that bank with some sounds replaced: `skin sounds <mod> <id>` (**Extract sounds** in the kit's skin
+    panel) puts the bank's sounds in the skin's work folder as `<bank>_sNNN.wav`, and `pack` (**Build mod**) builds the `.BNK` from the
+    replaced ones. The same monster in another costume keeps its own sounds, even in the same fight. On a custom's skin it wins over
+    the custom's bank. The bank's rules are those of "Custom monsters" (one bank for any number of players, a Preytor or Magmo hit
+    sounds from the attacker's bank). Without it, the skin plays the custom's bank or the game's. Log: `[snd] congar/natal: banco de
+    som da skin APE_S.BNK no handle 0x10001`.
 - The game sees each skin as one more costume of the monster (`MON/SHOGUN4.*`, `SHOGUN5.*`...; numbers assigned on every boot, in
   mod/id order). Same monster and id in two mods: the last in alphabetical order wins. The log says what got in:
   `[mods] skin ultra-v/roxo ("PURPLE ULTRA V", meu_mod) = traje 4 (SHOGUN4); base 3, 2 png`.

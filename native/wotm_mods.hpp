@@ -234,6 +234,7 @@ struct Skin {
     std::filesystem::path logo; // "logo": PNG 2:1 do nome, na selecao no lugar do logo do monstro (vazio = o do monstro)
     uint32_t fireColor = 0;     // "fireColor": cor do fogo (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
     uint32_t shotColor = 0;     // "shotColor": cor do tiro padrao (kFireSet | 0xRRGGBB; 0 = a do custom ou a do jogo)
+    std::filesystem::path bank; // .BNK da pasta: banco de som so da skin, com os indices do banco do tipo (vazio = o do custom ou o do jogo)
     int index = 0;             // traje no jogo (4..99), so nesta execucao
     bool own = false;           // os arquivos proprios de um custom ("files"): e o traje padrao dele, nao uma skin da lista
     std::string mod;
@@ -777,6 +778,12 @@ private:
                     auto &o = own[ext.substr(1)];
                     if (!o.empty()) std::fprintf(stderr, "[mods] skin %s/%s: dois .%s, usando %s\n", k.monsterName.c_str(), k.id.c_str(), ext.c_str() + 1, o.filename().string().c_str());
                     else o = it->path();
+                } else if (ext == ".BNK" && !k.own) {   // a pasta "files" de um custom: scanResetFiles
+                    if (key(it->path().stem().string()).rfind("GENAM", 0) == 0)
+                        std::fprintf(stderr, "[mods] skin %s/%s: %s ignorado (o banco comum so em \"files\" de um custom)\n", k.monsterName.c_str(), k.id.c_str(), it->path().filename().string().c_str());
+                    else if (!k.bank.empty())
+                        std::fprintf(stderr, "[mods] skin %s/%s: dois .BNK, usando %s\n", k.monsterName.c_str(), k.id.c_str(), k.bank.filename().string().c_str());
+                    else k.bank = it->path();
                 }
             }
             if (own.count("NGP") != own.count("PTR")) {
@@ -797,6 +804,7 @@ private:
                 } else
                     m_alias[rel] = "MON/" + k.prefix + std::to_string(k.base) + "." + ext;
             }
+            if (!k.bank.empty()) brought += std::string(brought.empty() ? "" : " ") + "BNK";
             for (const fs::path &p : pngs)   // o logo da skin nao e textura
                 if (k.logo.empty() || !fs::equivalent(p, k.logo, ec)) m_skinPngs.push_back(SkinPng{stem, p, k.mod, k.monsterName + "/" + k.id + "/" + p.filename().string()});
             std::fprintf(stderr, "[mods] skin %s/%s (\"%s\", %s) = traje %d (%s); base %d%s%s, %zu png\n", k.monsterName.c_str(), k.id.c_str(),
