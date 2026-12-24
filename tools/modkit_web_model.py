@@ -133,18 +133,19 @@ def anim_list(ngp):
     return [{"k": k, "id": aid, "frames": int(round(et - st)) + 1} for aid, k, st, et, _n in mdl.anims()]
 
 
-def anim_glb(ngp, k, png_folder=None, stem=None):
+def anim_glb(ngp, k, png_folder=None, stem=None, tex_path=None, rtx_path=None):
     """The model playing animation k (tools/monglb.py, sampled at 60/s as the game poses it), with the folder's PNGs over its
     textures. -> path of the .glb (cached)."""
     import monglb
     stem = stem or os.path.splitext(os.path.basename(ngp))[0]
     ov = _overrides(png_folder, stem)
-    tex_path, rtx_path = (os.path.splitext(ngp)[0] + e for e in (".TEX", ".RTX"))
+    tex_path = tex_path or os.path.splitext(ngp)[0] + ".TEX"
+    rtx_path = rtx_path or os.path.splitext(ngp)[0] + ".RTX"
     out = os.path.join(cache_dir(), _key(ngp, tex_path, rtx_path, *sorted(ov.values()), extra="anim+loc|%s|%d" % (stem, k)) + ".glb")
     if os.path.exists(out):
         return out
     with _lock, _OverLib(ov):
-        ex = monglb.Exporter(ngp)
+        ex = monglb.Exporter(ngp, **{n: p for n, p in (("tex_path", tex_path), ("rtx_path", rtx_path)) if os.path.exists(p)})
         ex.export(out, [int(k)], 60.0, locators=True)
     return out
 
@@ -192,28 +193,35 @@ class ModelMixin:
             folder = os.path.join(work, "skins", sid)
             own = sorted(n for n in (os.listdir(folder) if os.path.isdir(folder) else []) if n.upper().endswith(".NGP"))
             if own:   # a model of its own (Import mesh, a custom's copy, an imported body)
-                return os.path.join(folder, own[0]), None, None, folder, os.path.splitext(own[0])[0]
+                ngp = os.path.join(folder, own[0])
+                return (ngp,) + self._own_tex(ngp, "%s%d" % (prefix, co)) + (folder, os.path.splitext(own[0])[0])
             stem = "%s%d" % (prefix, co)
             return self._disc_model(stem) + (folder, stem)
         if key.startswith("monsters/"):
             cid = key[9:]
             files = os.path.join(work, "monsters", cid, "files")
+            data = self.monster_data(cid)
+            prefix = modkit.base_prefix(data.get("base")) if isinstance(data.get("base"), str) else None
+            co = data.get("costume", 0)
+            stem = "%s%d" % (prefix, co if isinstance(co, int) and 0 <= co <= 3 else 0)
             own = [n for n in (os.listdir(files) if os.path.isdir(files) else []) if n.upper().endswith(".NGP")]
             if own:
                 ngp = os.path.join(files, own[0])
-                return ngp, None, None, files, os.path.splitext(own[0])[0]
-            data = self.monster_data(cid)
-            prefix = modkit.base_prefix(data.get("base")) if isinstance(data.get("base"), str) else None
+                return (ngp,) + self._own_tex(ngp, stem if prefix else None) + (files, os.path.splitext(own[0])[0])
             if not prefix:
                 return None
-            co = data.get("costume", 0)
-            stem = "%s%d" % (prefix, co if isinstance(co, int) and 0 <= co <= 3 else 0)
             return self._disc_model(stem) + (files, stem)
         c = wf.costume_of_group(key, bosses=True)
         if c:
             stem = "%s%d" % (c[1], c[2])
             return self._disc_model(stem) + (os.path.join(work, *key.split("/")[:-1]), stem)
         return None
+
+    def _own_tex(self, ngp, stem):
+        """(.TEX, .RTX) of a model of its own: the files next to it, else the base costume's on the disc, as the game does."""
+        import gltf
+        return tuple(gltf.find_sibling(ngp, ext) or (modkit.disc_file(self.disc, "MON/%s%s" % (stem, ext)) if stem else None)
+                     for ext in (".TEX", ".RTX"))
 
     def _disc_model(self, stem):
         ngp = modkit.disc_file(self.disc, "MON/%s.NGP" % stem)
@@ -236,13 +244,19 @@ class ModelMixin:
         g = self.group_model(q.get("group", ""))
         if not g:
             return None
-        ngp, _t, _r, folder, stem = g
-        return anim_glb(ngp, int(q.get("k", "0")), folder, stem)
+        ngp, tex_path, rtx_path, folder, stem = g
+        return anim_glb(ngp, int(q.get("k", "0")), folder, stem, tex_path, rtx_path)
 
     def model_for(self, q):
         """GET /api/model.glb?group=<key> or ?rel=<file>: the path of the .glb to send, or None."""
         if q.get("rel"):
             p = self.work_path(q["rel"])
+            parts = q["rel"].replace("\\", "/").split("/")
+            if p.lower().endswith(".ngp") and parts[0] in ("skins", "monsters") and len(parts) > 2:
+                g = self.group_model("/".join(parts[:2]))   # the group's own model: its textures too
+                if g and os.path.normcase(os.path.abspath(g[0])) == os.path.normcase(os.path.abspath(p)):
+                    ngp, tex_path, rtx_path, folder, stem = g
+                    return posed_glb(ngp, tex_path, rtx_path, folder, stem)
             return file_glb(p) if p.lower().endswith(MODEL_EXT) and os.path.isfile(p) else None
         g = self.group_model(q.get("group", ""))
         if not g:

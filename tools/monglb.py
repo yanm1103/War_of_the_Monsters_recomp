@@ -131,16 +131,17 @@ def const(vals, eps=1e-6):
 
 
 class Exporter:
-    def __init__(self, ngp_path, unlit=False, model=None, groups=None, vertex_alpha=False, lod=None):
+    def __init__(self, ngp_path, unlit=False, model=None, groups=None, vertex_alpha=False, lod=None, tex_path=None,
+                 rtx_path=None):
         """model: um pose.Model ja montado (chefes); groups: [(nome, [instancias], id padrao)] — as animacoes de um chefe
         sao por peca: a chave k = 100 * grupo + indice toca essa animacao no grupo (nas outras instancias do grupo, a de
-        mesmo id) e a animacao de id padrao nos outros grupos."""
+        mesmo id) e a animacao de id padrao nos outros grupos. tex_path/rtx_path: as texturas, sem eles as do lado do .NGP."""
         self.path = ngp_path
         self.vertex_alpha = vertex_alpha
         self.mdl = model or pose.Model(ngp_path, lod=lod)
         self.groups = groups
         self.img = self.mdl.img   # base 0xA00000 (o .NGP do monstro vem pre-ligado)
-        tp, rp = tex.sibling(ngp_path, ".TEX"), tex.sibling(ngp_path, ".RTX")
+        tp, rp = tex_path or tex.sibling(ngp_path, ".TEX"), rtx_path or tex.sibling(ngp_path, ".RTX")
         self.lib = tex.Library(tp, rp, ngp_path) if (tp or rp) else None
         self.g = gltf.Glb()
         self.g.j["asset"]["generator"] = "WotM tools/monglb.py"
