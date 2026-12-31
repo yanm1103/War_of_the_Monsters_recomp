@@ -13,7 +13,7 @@ Leia antes de começar: `README.md` (setup), `docs/ANALYSIS.md` (o que se sabe d
 - `NATIVE.md`: camada nativa (desenho, texturas, monstros, partículas, sombras, menus, painel "Recompiled options", ícones), hooks de host, vigia, lote, tabela de variáveis `WOTM_*`.
 - `VU1CHECK.md`: checagem VU1 x nativo, corpus, fotos do dono, bugs abertos.
 - `RUNTIME.md`: runtime recompilado no Windows (build, `PS2X_*`, teclado, endereços úteis). `BOUNDARY.md`: o que do PS2 o port deixou de emular.
-- `TOOLS.md` (`tools/`, headers, difftest), `PITFALLS.md` (pegadinhas do gcc 2.95 e do build NM), `SPINE.md` (fluxo do jogo), `PCSX2_TESTING.md` (halfcpp no PCSX2).
+- `DECOMP.md` (fluxo e armadilhas da decomp), `TOOLS.md` (`tools/`, headers, difftest), `PITFALLS.md` (pegadinhas do gcc 2.95 e do build NM), `SPINE.md` (fluxo do jogo), `PCSX2_TESTING.md` (halfcpp no PCSX2).
 - `MODS.md` (pasta `mods/`, texturas em PNG, `tools/modkit.py`), `MODELS_3D.md` (monstro animado direto do disco), `WEB_VIEWER.md` (avaliação do viewer no navegador; o viewer está pronto em https://yanm1103.github.io/wotm-model-museum/).
 - Investigações datadas em `docs/investigacoes/<data>/`. Encerrada (o que ela pedia já está no código) é apagada; o que ficar pendente vai para o `TODO.md`, e as referências viram `<commit>:docs/investigacoes/...` (ler com `git show`).
 - `docs/FORMATS.md`: formatos de arquivo do jogo (fase, monstro, som, filme, save do memory card). `docs/ANIM_IDS.md`: o que é cada id de animação dos monstros (0..299).
@@ -48,28 +48,8 @@ Leia antes de começar: `README.md` (setup), `docs/ANALYSIS.md` (o que se sabe d
 - Ao escrever arquivos com regex ou `\n`, use as ferramentas Edit/Write. Heredoc de Python transforma `\n` em quebra de linha real.
 - **Nunca rode Python inline** (`python3 - <<EOF`, `python -c "...\..."`): caminhos do Windows (`C:\Users\...`) e `\n` quebram. Um hook (`.claude/hooks/block_python_heredoc.py`, ligado em `.claude/settings.json`) recusa esses comandos. Grave o script com Write (pasta de rascunho) e rode `python arquivo.py`; use Edit/Write para alterar arquivos do repo.
 
-## Fluxo por função
-1. Ler `asm/nonmatchings/<tu>/<função>.s`. Para mais de ~30 instruções, `sh tools/m2c.sh <tu> <função>` dá um rascunho. Nunca confie nele sem ler o asm (os argumentos que ele mostra são ruído de registradores). Troque `unkNNN` por campos nomeados dos headers.
-2. Converter o TU para C++ se ainda não estiver: `sh tools/wsl/convert_tus.sh <Tu>` (um por vez).
-3. Escrever C++ natural, na ordem natural do fonte (muitas vezes já bate). Pontuar com `sh tools/wsl/scoreall.sh <TU>`; se não bater, `tools/nm_wrap.py <arquivo> <símbolo> "<nota>" [Classe::método]`. Só afine quando for barato (`tools/wsl/variants.py`, `tools/wsl/permute.py`).
-4. Verificar a TU inteira num comando: `~/.venvs/wotm/bin/python tools/verify_tu.py game/<TU>` (pontuação, difftest, sequência de chamadas, layout e retornos consumidos, numa tabela por função; `--no-nm` pula o ELF das equivalentes e leva segundos em vez de minutos). Rascunhos do m2c para a fila inteira: `sh tools/m2c_batch.sh` (em `build/m2c/`).
-5. Rodar `gate.sh`, depois `python3 tools/progress.py`, depois commitar.
+## Decomp (mudança em `src/` ou `include/`)
+**Leia `docs/guides/DECOMP.md` antes de mexer**: o fluxo por função, as armadilhas que escondem erro de semântica (retorno usado pelo chamador, stride de struct, delay slot, ordem das funções), a ordem de ataque e como conferir o comportamento (sem testes unitários, por decisão do projeto).
 
-## Armadilhas conhecidas (bugs que já aconteceram)
-Uma pontuação "untuned" pode esconder erro de semântica. Depois de escrever uma função equivalente, confira:
-- **Retorno usado pelo chamador.** Um `void` onde o retail devolve `$v0` (ex.: `addInteractive`: o índice do slot é o id do hat). `tools/nm_retvals.py`.
-- **Sequência de chamadas.** `tools/nm_calls.py`.
-- **Tamanho e stride de structs.** Adicione `static_assert` com o stride do retail (ex.: `PathNode` é 0x40, não 0x30). Classe base vazia ocupa um byte (`AiBrain`).
-- **Delay slots.** Um compare invertido escondido no delay slot (ex.: `Monster::isIdle`) e alvo de branch errado (ex.: `AiGrappleAttack`, heavyPunch vs toss). Leia o asm até o fim.
-- **Ordem e helpers.** Ao trocar `INCLUDE_ASM` por C++, mantenha as funções na ordem de endereço original (cada definição onde estava seu `INCLUDE_ASM`, nunca agrupadas). Helpers `static`/`static inline` vão dentro de `#ifdef NON_MATCHING`: o ee-gcc 2.95 emite helpers não usados e desloca a ROM.
-- **Strings e rodata.** Mover strings de `INCLUDE_ASM` para C muda o padding do rodata (adicione `.word 0` em asm no `.rodata`). Jump tables de `switch` em C precisam do mesmo padding (por isso função com `switch` fica em `NON_MATCHING` mesmo quando bate: a tabela vem do rodata do retail). Classes virtuais: mantenha vtable, ctor e `__tf` como `INCLUDE_ASM`; `tools/place_data.py` posiciona dados por endereço.
-- **Headers compartilhados.** Mover classe para header pode mudar `sizeof` e deslocar campos de structs parciais. Antes de mexer: `sh tools/wsl/scoreall.sh <todos os TUs de src/game> > ~/base.txt`; depois compare com `diff`.
-- **Truques do compilador.** `__asm__("#SNFIX_SMALL sym")` marca um global como gp-relative; `register float x __asm__("$f2")` fixa registrador FPR; retorno `int` vs `void` do callee muda a alocação; argumentos são avaliados da esquerda para a direita (içar uma chamada para um local move um `addiu`); `sqrt.s` precisa de `.word 0x46040104` (em C++ NM use `eeSqrtf` de `include/vecmath.h`: o gas codifica `sqrtf` na forma MIPS32 e o EE lê `$f0`).
-
-## Ordem de ataque
-Decompile de cima para baixo ao longo do caminho real de execução, não por filtro de "funções pequenas": `main` → `Shell::LoadLevelFiles/LoadLevelDB/LoadMonstersDB` → `dbInitDb`/`dbsRelocate*`/`file*` → `InitPlayers`/`AddMonster`/`MonsterParse` → laço `rtMain` (hier/animação/desenho) → lógica de `TheGame::Update`. Esses carregadores também documentam os formatos de arquivo. Para o escopo por alcance: `python3 tools/callgraph.py <raízes> --no-libs` (grava `config/callgraph.csv`; copie e restaure se não quiser sobrescrever; só segue `jal`, então é um piso).
-
-## Verificação de comportamento
-Sem testes unitários por decisão do projeto. A verificação é por: `tools/difftest.py` / `difftest_all.py` (retail vs nossa função num emulador MIPS, mesmo estado aleatório), e, quando houver algo rodando, comparação com o PCSX2. Depurar sintoma: pausar o PCSX2, extrair a RAM do EE e recalcular a lógica do retail a partir do dump (`tools/ramdiff.py`). Se uma variante do ELF travar com "executing data", compare a RAM do EE com o ELF antes de suspeitar da função decompilada (já aconteceu: era código realocado sobrescrito por DMA).
-
+## Dumps e instantâneos
 **Dumps e instantâneos são descartáveis.** `.vu1snap` (~40 MB cada), `ram_*.bin`/`vram_*.bin` (36 MB), dumps do vigia e pastas de `lote/` ficam fora do repo e enchem o disco. Depois que uma correção é validada, apague os instantâneos e dumps que a motivaram (`snaps/`, `discroot/ram_*`, `lote/<data>/`); guarde só os que ainda mostram um problema em aberto ou que você nomeou de propósito como corpus de regressão (`tools/vu1cmp.ps1 <pasta>`). Nunca deixe `WOTM_VU1CHECK_SNAP` ligado em lote.

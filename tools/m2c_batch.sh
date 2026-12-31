@@ -4,7 +4,7 @@
 #   sh tools/m2c_batch.sh config/outra.csv      outra fila (colunas tu,function,...)
 #   sh tools/m2c_batch.sh game/Monster [tu...]  todas as funcoes INCLUDE_ASM dessas TUs (asm/nonmatchings/<tu>/*.s)
 # Variaveis: JOBS (padrao 8), M2C/PYTHON (como no m2c.sh). So gera o que falta ou esta mais velho que o .s; falhas viram .c com a
-# mensagem do m2c no fim ("m2c falhou"). O rascunho e so um ponto de partida: leia o asm (CLAUDE.md, "Fluxo por funcao").
+# mensagem do m2c no fim ("m2c falhou"). O rascunho e so um ponto de partida: leia o asm (docs/guides/DECOMP.md).
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 1
 out=build/m2c

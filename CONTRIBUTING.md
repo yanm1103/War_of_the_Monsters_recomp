@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! The project is a decompilation whose goal is a native PC port that is easy to mod; read [CLAUDE.md](CLAUDE.md) (it works for humans too) and the [README](README.md) for the setup.
+Thanks for helping! The project is a decompilation whose goal is a native PC port that is easy to mod; read [CLAUDE.md](CLAUDE.md) (it works for humans too), the [README](README.md) for the setup and [DECOMP.md](docs/guides/DECOMP.md) for the workflow and traps of each function.
 
 ## What to prioritize
 - **Byte match is not required.** An `equivalent` function (readable C++, verified behavior) is worth as much as a `matched` one for the goal. If it matches cheaply, great; do not spend hours tuning.
@@ -26,4 +26,4 @@ By contributing, you agree that your contribution is distributed under the proje
 6. Keep the branch up to date with `git rebase origin/master`.
 
 ## Using Claude Code
-Fine and encouraged. `CLAUDE.md` already loads the rules. Remind your Claude to run the gate before each commit.
+Fine and encouraged. `CLAUDE.md` already loads the rules; have it read `docs/guides/DECOMP.md` before touching `src/`. Remind your Claude to run the gate before each commit.
