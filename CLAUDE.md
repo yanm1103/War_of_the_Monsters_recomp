@@ -9,7 +9,7 @@ runtime é só a referência da checagem (`docs/guides/VU1CHECK.md`). As regras 
 
 **O que fazer:** **`TODO.md`** na raiz (a lista e a ordem são do dono); os relatos de bug do dono têm prioridade sobre ela.
 
-Leia antes de começar: `README.md` (setup), `docs/ANALYSIS.md` (o que se sabe do ELF e as convenções de status), `docs/ARCHITECTURE.md` (arquitetura) e `TODO.md`. Índice de `docs/guides/`:
+Leia antes de começar: `README.md` (visão geral), `docs/guides/BUILDING.md` (setup), `docs/ANALYSIS.md` (o que se sabe do ELF e as convenções de status), `docs/ARCHITECTURE.md` (arquitetura) e `TODO.md`. Índice de `docs/guides/`:
 - `NATIVE.md`: camada nativa (desenho, texturas, monstros, partículas, sombras, menus, painel "Recompiled options", ícones), hooks de host, vigia, lote, tabela de variáveis `WOTM_*`.
 - `VU1CHECK.md`: checagem VU1 x nativo, corpus, fotos do dono, bugs abertos.
 - `RUNTIME.md`: runtime recompilado no Windows (build, `PS2X_*`, teclado, endereços úteis). `BOUNDARY.md`: o que do PS2 o port deixou de emular.

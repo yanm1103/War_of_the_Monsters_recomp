@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! The project is a decompilation whose goal is a native PC port that is easy to mod; read [CLAUDE.md](CLAUDE.md) (it works for humans too), the [README](README.md) for the setup and [DECOMP.md](docs/guides/DECOMP.md) for the workflow and traps of each function.
+Thanks for helping! The project is a decompilation whose goal is a native PC port that is easy to mod; read [CLAUDE.md](CLAUDE.md) (it works for humans too), [BUILDING.md](docs/guides/BUILDING.md) for the setup and [DECOMP.md](docs/guides/DECOMP.md) for the workflow and traps of each function.
 
 ## What to prioritize
 - **Byte match is not required.** An `equivalent` function (readable C++, verified behavior) is worth as much as a `matched` one for the goal. If it matches cheaply, great; do not spend hours tuning.
@@ -13,7 +13,7 @@ By contributing, you agree that your contribution is distributed under the proje
 
 ## Before you start
 - You need **your own copy** of the game (NTSC-U, SCUS-97197). Nothing from the game goes into the repo: no ISO, no `asm/`, no assembly snippets in issues/PRs. Mods in `mods/` are the exception and go in whole (see `docs/guides/MODS.md`).
-- Do the README setup and confirm that `ninja` ends with `build/SCUS_971.97.rom: OK` before touching anything.
+- Do the [decompilation setup](docs/guides/BUILDING.md#building-the-decompilation-wslubuntu) and confirm that `ninja` ends with `build/SCUS_971.97.rom: OK` before touching anything.
 - Agree with the owner on which area (TU) you will take, so we do not work on the same one. Shared headers (`include/game/game.h`, `include/engine.h`) are the most likely conflict point: give notice before changing them.
 - Reference docs are written in English; `CLAUDE.md`, `TODO.md`, commit messages and `docs/investigacoes/` are in Portuguese.
 

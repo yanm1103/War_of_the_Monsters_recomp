@@ -2,7 +2,7 @@
 
 # War of the Monsters Recompiled!
 
-A native Windows port of **War of the Monsters** (PS2, 2003), built from the statically recompiled game code and easy to mod.
+A native PC port of **War of the Monsters** (PS2, 2003), built from the statically recompiled game code and easy to mod. It runs on Windows, and on Linux when built from source.
 
 [⬇️ Grab latest version here](https://github.com/yanm1103/War_of_the_Monsters_recomp/releases/latest)!
 
@@ -10,31 +10,45 @@ A native Windows port of **War of the Monsters** (PS2, 2003), built from the sta
 
 [💬 Join the Discord](https://discord.gg/sBw3DjVvPN)
 
+| | |
+|---|---|
+| ![Togera fighting the army on a Las Vegas rooftop](docs/images/fight_army_vegas.jpg) | ![Four-player split screen against four CPU monsters](docs/images/split_screen_4_players.jpg) |
+| ![Custom monster list on the monster select screen](docs/images/custom_monster_list.jpg) | ![Level editor with the Midtown stage open](docs/images/level_editor.jpg) |
+
 ## Play
-1. unzip
-2. open `wotm.exe` 
-3. select ISO file
+You need:
+- Windows 10 or 11, 64-bit
+- A graphics card with OpenGL 3.3
+- Your own ISO of the **NTSC-U** version (SCUS-97197). Other regions are not supported, and no game data is included.
 
-More details in the README file ([tools/release/README.txt](tools/release/README.txt)).
+Then:
+1. Download and unzip `WotM-<version>-win64.zip` (if your CPU has no AVX2, get the `win64-compat` one)
+2. Open `wotm.exe`
+3. Select your ISO file
 
-Found a bug? Open an [issue](https://github.com/yanm1103/War_of_the_Monsters_recomp/issues) and attach `wotm.log` (along your save files).
+Controls, save location and other details: [tools/release/README.txt](tools/release/README.txt).
+
+Found a bug? Open an [issue](https://github.com/yanm1103/War_of_the_Monsters_recomp/issues) and attach `wotm.log` (along with your save files).
 
 ## Features
 **Gameplay**
-- Up to 4 players, story mode included, with every ending movie shown at the end
+- Up to 4 local players, story mode included, with every ending movie shown at the end
 - Up to 8 simultaneous monsters
+- Arcade mode: four fights that get harder, then a boss, for 1 to 4 players
+- Last Monster Standing: a free-for-all with limited respawns
+- Training mode
 - Playable bosses: Cerebulon and Goliath Prime
 - Custom monsters: Godzilla (90s, 1954 and 2000 skins), CJ and Mecha
 - Army (toggleable): military units spawn and try to take you down
-- Brand new training mode
 - Debug menu (F1) and cheats
 
 **Interface**
-- New monster select menu with 3D preview
-- Damage indicators
-- New HUD for enemies
+- Monster select menu with 3D preview
+- Damage indicators and a HUD for enemies
 - "Recompiled options" panel: remappable keyboard, mouse and gamepad controls, plus display settings
 - Photo mode (F9 or L3+R3): pictures are saved to `screenshots/`
+- [RetroAchievements](https://retroachievements.org) (casual mode)
+- Discord Rich Presence
 
 **Graphics and camera**
 - Modern game camera (mouse look)
@@ -43,12 +57,14 @@ Found a bug? Open an [issue](https://github.com/yanm1103/War_of_the_Monsters_rec
 - Native GPU rendering instead of emulating the PS2's GS
 
 **Modding**
-- Mod kit (`WotM_ModKit.exe`): extracts textures as PNG and sounds as WAV, builds skins and custom monsters
-- Level editor (`WotM_LevelEditor.exe`): edit stages in 3D and test them in game
+- Mod kit (`WotM_ModKit.exe`): extracts textures as PNG and sounds as WAV, builds skins (with their own sounds, if you want) and custom monsters
+- Level editor (`WotM_LevelEditor.exe`, early preview): edit stages in 3D and test them in game
 - Online [model museum](https://yanm1103.github.io/wotm-model-museum/) for monsters, which you can export
 
 ## Mods
-PNG Textures, skins and custom monsters go in the `mods\` folder next to `wotm.exe`. The release ships with Goliath Prime, Cerebulon, Mecha, CJ and Godzilla as playable custom monsters (these are just for fun, don't open issues if they can't jump or can't do any other specific actions!).
+PNG textures, skins and custom monsters go in the `mods\` folder next to `wotm.exe`. The release ships with Goliath Prime, Cerebulon, Mecha, CJ and Godzilla as playable custom monsters (these are just for fun, don't open issues if they can't jump or can't do any other specific actions!).
+
+Got an ISO of **Godzilla: Save the Earth** (PS2, US version, SLUS_208.09)? `godzilla_ste.bat` builds five more monsters from it: Godzilla 2000, Godzilla 90s, King Ghidorah, Mecha King Ghidorah and Mechagodzilla 3.
 
 To make your own mods, check the reference: [docs/guides/MODS.md](docs/guides/MODS.md).
 
@@ -58,48 +74,20 @@ To make your own mods, check the reference: [docs/guides/MODS.md](docs/guides/MO
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The executable: [docs/ANALYSIS.md](docs/ANALYSIS.md). File formats: [docs/FORMATS.md](docs/FORMATS.md).
 
-## Building the port (Windows)
-1. Clone with submodules (`git clone --recurse-submodules`).
-2. Put your ISO in `ISO/` and run `powershell -ExecutionPolicy Bypass -File tools\setup_runtime.ps1`. It extracts the disc, sets up PS2Recomp in `runtime/`, generates the recompiled code and runs the first build. Needs git, Python 3, CMake 3.24+ and MSVC 14.40+ (VS 2022 17.10+ or Build Tools).
-3. `build_runtime.bat` rebuilds after changes; `run_live.bat -Auto 0` runs the game; `level_editor.bat` opens the level editor in its own window (`docs/guides/MODS.md`, "Level editor").
+## Building from source
+On Windows:
 
-Runtime details, environment variables and the release package: [docs/guides/RUNTIME.md](docs/guides/RUNTIME.md) and [docs/guides/NATIVE.md](docs/guides/NATIVE.md).
-
-## Building the native Linux port
-
-The initial target is Linux x86-64 with AVX2, BMI2, POPCNT, and LZCNT CPU support. Install a C++ compiler, CMake, Ninja, Git, Python 3, 7-Zip, pkg-config, FFmpeg development libraries, and the raylib/GLFW Linux build dependencies. On Ubuntu:
-
-```sh
-sudo apt install build-essential cmake ninja-build git python3 p7zip-full pkg-config \
-  libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
-  libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libasound2-dev
+```powershell
+git clone --recurse-submodules https://github.com/yanm1103/War_of_the_Monsters_recomp.git
+cd War_of_the_Monsters_recomp
+# put your ISO in ISO\ before the next command
+powershell -ExecutionPolicy Bypass -File tools\setup_runtime.ps1
 ```
 
-Put your own NTSC-U ISO in `ISO/` or `Game/` (or pass its path), then run:
-
-```sh
-tools/setup_runtime.sh [path/to/your.iso]
-tools/build_runtime.sh
-tools/run_live.sh
-```
-
-Generated game code and build outputs stay local in ignored directories. The launcher stores saves and settings under `$XDG_DATA_HOME/WotM` (default `~/.local/share/WotM`). On X11, borderless mode requests fullscreen on the selected monitor through EWMH without changing the active display mode. The Linux port targets X11. How the Linux path is kept working and packaged: [Linux port maintenance](docs/LINUX_MAINTENANCE.md).
-
-## Building the decompilation (WSL/Ubuntu)
-```sh
-sudo dpkg --add-architecture i386 && sudo apt update
-sudo apt install binutils-mips-linux-gnu ninja-build python3-venv wine wine32:i386
-python3 -m venv ~/.venvs/wotm && ~/.venvs/wotm/bin/pip install "splat64[mips]" pyelftools unicorn
-sh tools/setup_toolchain.sh        # downloads ee-gcc 2.95.2 (SN ProDG) into tools/cc/
-```
-1. Put your ISO in `ISO/` and extract it to `disc/` (for example `7z x -odisc ISO/*.iso`).
-2. `~/.venvs/wotm/bin/python configure.py --split`, then `ninja` (ends with `build/SCUS_971.97.rom: OK`).
-
-Before committing changes to decompiled code, run `sh tools/wsl/gate.sh` (build + SHA1 check). Tools and known build pitfalls: [docs/guides/TOOLS.md](docs/guides/TOOLS.md),
-[docs/guides/PITFALLS.md](docs/guides/PITFALLS.md).
+Requirements, the Linux port and the decompilation: [docs/guides/BUILDING.md](docs/guides/BUILDING.md).
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md). The rules in [CLAUDE.md](CLAUDE.md) apply to humans too: no game files or game assembly in the repo, issues or PRs (mods in `mods/` are the exception: [MODS.md](docs/guides/MODS.md)), and the ROM must keep matching the retail SHA1. The reference docs are in English; `CLAUDE.md`, `TODO.md`, commit messages and the dated notes in `docs/investigacoes/` are in Portuguese.
 
 ## License
-The code in this repository is [GPL-3.0](LICENSE). It only covers what is here (decompilation, tools, native layer) and grants no rights over the game, which still belongs to its owners.
+The code in this repository is [GPL-3.0](LICENSE). It only covers what is here (decompilation, tools, native layer) and grants no rights over the game, which still belongs to its owners. This project is not affiliated with or endorsed by Sony or Incognito Entertainment.
