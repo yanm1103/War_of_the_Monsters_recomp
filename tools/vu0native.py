@@ -558,7 +558,7 @@ class Compiler:
             for ln in out:
                 if 'goto N' in ln:
                     targets.add(int(ln.split('goto N')[1].rstrip(';')))
-        fn = [f'static void {name}(VU1State &s, uint8_t *d)', '{',
+        fn = [f'static void {name}(WOTM_VU0_ARGS)', '{',
               f'    Fm F[{FLAG_SLOTS}];', '    uint64_t cyc = 0;', '    int32_t bk = 0;', '    bool br = false;',
               '    (void)bk;', '    (void)br;', '    (void)cyc;']
         for nid, out in self.blocks:

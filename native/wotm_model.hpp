@@ -1126,7 +1126,7 @@ private:
         if (!shader_.id) {
             // As do GS = alfa da textura * alfa do vertice (0x80 = 1); o teste descarta As*128 <= aref (aref < 0: sem teste)
             static const char *fs =
-                "#version 330\n"
+                WOTM_GLSL_HEAD
                 "in vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec4 colDiffuse;\n"
                 "uniform float mode; uniform float aref; uniform float gain; uniform float amul; out vec4 finalColor;\n"
                 "void main() {\n"

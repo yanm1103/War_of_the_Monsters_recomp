@@ -2393,6 +2393,18 @@ std::atomic<unsigned> g_loads{0};
 // reescreve a imagem e a arena com os mesmos enderecos e o cache de malhas so confere tag e duas palavras do pacote (packetSig)
 std::atomic<unsigned> g_applied{0};
 
+// WOTM_PEDS=0 (aparelhos fracos): os grupos de pedestres da fase viram TRANSLATE comuns antes da travessia que os construiria
+void dropPeds(uint8_t *rdram)
+{
+    static const bool s_off = [] { const char *e = std::getenv("WOTM_PEDS"); return e && *e && std::atoi(e) == 0; }();
+    if (!s_off) return;
+    Stage st{rdram};
+    if (!st.load()) return;
+    const std::vector<PedGroupInfo> groups = pedGroups(st);
+    for (const PedGroupInfo &g : groups) st.w32(g.node, st.u32(g.node) & 0x3FFFFu);
+    std::fprintf(stderr, "[fase] pedestres desligados (WOTM_PEDS=0): %zu grupos\n", groups.size());
+}
+
 void dbInitDbHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
 {
     if (ctx->pc == kDbInitDb)
@@ -2403,6 +2415,7 @@ void dbInitDbHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
             ++g_loads;
             g_wotmLevelReloadKey.store(false);   // F10 de antes desta carga (no menu, durante o LOAD): ja atendido
             applyFor(rdram);
+            dropPeds(rdram);
             ++g_applied;
         }
     }

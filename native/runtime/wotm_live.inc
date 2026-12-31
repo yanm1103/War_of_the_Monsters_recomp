@@ -2458,10 +2458,11 @@ static bool wotmDrawNative(const uint8_t *rdram)
     if (!wotm_live::g_localCollect && !wotm_live::g_hideFps)   // replay (--vu1cmp): sem janela de verdade
         wotm_cursor::draw();
 
-    if (++S.frame % 300 == 0 && std::getenv("PS2X_STATS"))
+    constexpr long kStatFrames = WOTM_GLES ? 60 : 300;   // aparelho lento: 300 redesenhos seriam meio minuto
+    if (++S.frame % kStatFrames == 0 && std::getenv("PS2X_STATS"))
         std::fprintf(stderr, "[native] frame %ld redesenhos=%ld misturados=%ld t=%.1f itens=%zu ceu=%zu rtx=%s\n", S.frame, s_renders, s_blends, GetTime(),
                      S.scene.items.size(), S.scene.sky.size(), S.rtxPath.c_str());
-    if (S.frame % 300 == 0 && std::getenv("PS2X_STATS"))
+    if (S.frame % kStatFrames == 0 && std::getenv("PS2X_STATS"))
     {
         std::fprintf(stderr, "[native] redesenho:");
         for (int n = 1; n <= 4; ++n)

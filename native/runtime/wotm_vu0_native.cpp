@@ -10,7 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <immintrin.h>
+#include "wotm_simd.hpp"
 
 // sem contracao em FMA nem reassociacao, mesmo se o arquivo cair num build com /fp:fast (o CMake ja pede /fp:precise)
 #ifdef _MSC_VER
@@ -26,8 +26,82 @@
 #define WOTM_VU0_FI inline __attribute__((always_inline))
 #endif
 
+// 1 = contas em NEON direto (aarch64); 0 = o caminho exato do x86, que a comparacao usa
+#ifndef WOTM_VU0_FAST
+#ifdef __aarch64__
+#define WOTM_VU0_FAST 1
+#else
+#define WOTM_VU0_FAST 0
+#endif
+#endif
+
 namespace
 {
+#if WOTM_VU0_FAST
+    // ARM (R36S): uma instrucao NEON por conta. Com o FPCR em truncamento e flush (wotmVu0NativeRun) o hardware ja da o resultado
+    // que as contas em double abaixo reconstroem: estouro vira +-max e underflow vira zero com sinal. Das flags so existe o sinal, a
+    // unica que os microprogramas do jogo consultam (fmand com 0x80/0xC0/0xE0, fsand 2) e que o codigo do EE nunca le.
+    WOTM_VU0_FI float N(float value)
+    {
+        uint32_t bits;
+        std::memcpy(&bits, &value, 4);
+        const uint32_t mag = bits & 0x7FFFFFFFu;
+        bits = (bits & 0x80000000u) | (mag > 0x7F7FFFFFu ? 0x7F7FFFFFu : mag);
+        std::memcpy(&value, &bits, 4);
+        return value;
+    }
+
+    WOTM_VU0_FI float B(uint32_t bits)
+    {
+        float value;
+        std::memcpy(&value, &bits, 4);
+        return value;
+    }
+
+    struct Fm
+    {
+        uint32_t mac = 0;
+    };
+
+    WOTM_VU0_FI void commit(VU1State &s, const Fm &f)
+    {
+        s.mac = f.mac;
+        s.status = (f.mac & 0xF0u) ? 2u : 0u;
+    }
+
+    WOTM_VU0_FI __m128 LD(const float *p) { return _mm_loadu_ps(p); }
+
+    WOTM_VU0_FI __m128 NV(__m128 v)
+    {
+        const uint32x4_t b = vreinterpretq_u32_m128(v);
+        const uint32x4_t mag = vminq_u32(vandq_u32(b, vdupq_n_u32(0x7FFFFFFFu)), vdupq_n_u32(0x7F7FFFFFu));
+        return vreinterpretq_m128_u32(vbslq_u32(vdupq_n_u32(0x80000000u), b, mag));
+    }
+
+    template <int D>
+    WOTM_VU0_FI __m128 fin4(__m128 r, Fm &f)
+    {
+        static const int32_t kShift[4] = {7, 6, 5, 4};   // sinal da lane x no bit 7 do MAC, y 6, z 5, w 4
+        static const uint32_t kLane[4] = {D & 1 ? ~0u : 0u, D & 2 ? ~0u : 0u, D & 4 ? ~0u : 0u, D & 8 ? ~0u : 0u};
+        const uint32x4_t sign = vshrq_n_u32(vreinterpretq_u32_m128(r), 31);
+        f.mac = vaddvq_u32(vandq_u32(vshlq_u32(sign, vld1q_s32(kShift)), vld1q_u32(kLane)));
+        return r;
+    }
+
+    template <int D>
+    WOTM_VU0_FI __m128 ADD4(__m128 a, __m128 b, Fm &f) { return fin4<D>(_mm_add_ps(a, b), f); }
+    template <int D>
+    WOTM_VU0_FI __m128 SUB4(__m128 a, __m128 b, Fm &f) { return fin4<D>(_mm_sub_ps(a, b), f); }
+    template <int D>
+    WOTM_VU0_FI __m128 MUL4(__m128 a, __m128 b, Fm &f) { return fin4<D>(_mm_mul_ps(a, b), f); }
+    template <int D>
+    WOTM_VU0_FI __m128 MADD4(__m128 c, __m128 a, __m128 b, Fm &f, bool sub)
+    {
+        const __m128 p = _mm_mul_ps(a, b);
+        return fin4<D>(sub ? _mm_sub_ps(c, p) : _mm_add_ps(c, p), f);
+    }
+
+#else
     WOTM_VU0_FI float N(float value)
     {
         uint32_t bits;
@@ -178,6 +252,8 @@ namespace
         return fin4<D>(r, e, f);
     }
 
+#endif
+
     // escreve as lanes de D (x = bit 0)
     template <int D>
     WOTM_VU0_FI void ST(float *dst, __m128 v) { _mm_storeu_ps(dst, _mm_blend_ps(_mm_loadu_ps(dst), v, D)); }
@@ -207,6 +283,7 @@ namespace
     }
 }
 
+#define WOTM_VU0_ARGS VU1State &__restrict s, uint8_t *__restrict d
 #if __has_include("wotm_vu0_native.gen.inc")
 #include "wotm_vu0_native.gen.inc"
 #else
@@ -258,8 +335,16 @@ WotmVu0Fn wotmVu0NativeLookup(const uint8_t *vu0Code, uint32_t codeSize, uint64_
 void wotmVu0NativeRun(WotmVu0Fn fn, VU1State &state, uint8_t *vu0Data)
 {
     // arredondamento para zero, como o VU (e como VU1Interpreter::run): so o MXCSR, a conta e toda em SSE
+#if WOTM_VU0_FAST
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    __asm__ volatile("msr fpcr, %0" : : "r"((fpcr & ~(3ull << 22)) | (3ull << 22) | (1ull << 24)));   // RZ + FZ
+    fn(state, vu0Data);
+    __asm__ volatile("msr fpcr, %0" : : "r"(fpcr));
+#else
     const unsigned int csr = _mm_getcsr();
     _mm_setcsr((csr & ~0x6000u) | 0x6000u);
     fn(state, vu0Data);
     _mm_setcsr(csr);
+#endif
 }

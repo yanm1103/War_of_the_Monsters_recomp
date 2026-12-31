@@ -23,12 +23,13 @@
 #include <memory>
 #include <unordered_map>
 #include <vector>
-#if defined(_M_X64) || defined(__SSE4_1__)
-#include <smmintrin.h>   // dustTexture: rasterizacao com SSE4.1
+#if defined(_M_X64) || defined(__SSE4_1__) || defined(__aarch64__)
+#include "wotm_simd.hpp"   // dustTexture: rasterizacao com SSE4.1
 #endif
 
 #include "raylib.h"
 #include "rlgl.h"
+#include "wotm_gles.hpp"
 #include "wotm_gs.hpp"
 #include "wotm_mods.hpp"   // paletas dos .RTX: mods/ vence o disco (loadResources)
 #include "wotm_texmods.hpp"   // texturas de mod em PNG (textureId, residentTexture)
@@ -1453,6 +1454,10 @@ public:
         mix(P, sizeof P); mix(L, sizeof L); mix(C, sizeof C); mix(ctx, sizeof ctx); mix(&nloop, 4); mix(&seed, 4);
         for (int i = 0; i < kDustSlots; ++i)
             if (dustTex_[i].id && hash == dustHash_[i]) return dustTex_[dustLast_ = i].id;
+        // A conta custa ~11 ms num Cortex-A35: em GLES a poeira anda a 10 Hz (WOTM_DUSTMS muda o intervalo; 0 = todo quadro do jogo)
+        static const double s_every = [] { const char *e = std::getenv("WOTM_DUSTMS"); return (e && *e ? std::atof(e) : WOTM_GLES ? 100.0 : 0.0) / 1000.0; }();
+        if (s_every > 0.0 && dustTex_[dustLast_].id && GetTime() - dustAt_ < s_every) return dustTex_[dustLast_].id;
+        dustAt_ = GetTime();
 
         auto source = [&](uint32_t ti, DustSrc &s) {   // decodificada uma vez por (texId, TEX0)
             const uint32_t k = ram.u16(fxaddr::textureInfo + 8 * ti + 2) & 127, id = ram.u16(fxaddr::texId + 2 * k);
@@ -1564,7 +1569,7 @@ public:
                 const Tap ry = taps(v0 + (v1 - v0) * float(py * 16 - s.y0) / float(s.y1 - s.y0), int(src.h));
                 const uint32_t *row[2] = {src.px.data() + size_t(ry.i0) * src.w, src.px.data() + size_t(ry.i1) * src.w};
                 const float wy[2] = {ry.w0, ry.w1};
-#if defined(_M_X64) || defined(__SSE4_1__)
+#if defined(_M_X64) || defined(__SSE4_1__) || defined(__aarch64__)
                 // os 4 canais de uma vez (RGBA em lanes): mesma soma e mesmas contas inteiras da versao escalar abaixo
                 const __m128i vrgb = _mm_setr_epi32(rgb[0], rgb[1], rgb[2], 0), v255 = _mm_set1_epi32(255), vzero = _mm_setzero_si128();
                 (void)c0; (void)c1;
@@ -1648,6 +1653,7 @@ public:
         return dt.id;
     }
     struct DustSrc { std::vector<uint32_t> px; uint32_t w = 0, h = 0, id = 0; uint64_t tex0 = 0; bool ok = false; };
+    double dustAt_ = -1e9;   // GetTime da ultima composicao (WOTM_DUSTMS)
     DustSrc dustSrc_[2];   // fontes 1 e 2 (TextureInfo[32] e [33]) decodificadas
     // uma por vista (a conta depende da camera): cada vista desenha com a sua, e o redesenho do mesmo quadro do jogo reaproveita
     static constexpr int kDustSlots = 4;
@@ -1911,6 +1917,7 @@ public:
     // Silhueta guardada (Scene::shadowCache_)
     struct ShadowCacheEntry {
         uint64_t key = 0, used = 0, redraw = ~0ull;
+        double at = -1e9;   // GetTime de quando foi feita (WOTM_SHADOWMS)
         Texture2D tex{};
         int index = -1;
         float origin[3] = {}, extent = 0.f, R[3] = {};
@@ -1921,8 +1928,15 @@ public:
     // A silhueta de outra vista do mesmo redesenho serve para esta? Mesmo bloqueador, mesma luz, mesmos nos projetando, e origem,
     // extensao e posicao de cada no dentro do que a silhueta (~2 unidades por texel) nao mostra. O hier de cada vista reavalia a pose,
     // e os membros andam algumas decimas de unidade de uma vista para outra no mesmo quadro: a chave exata quase nunca batia.
+    // WOTM_SHADOWMS=<ms>: a silhueta do mesmo bloqueador serve por esse tempo, so acompanhando a origem dele (a conta custa ~2,5 ms por
+    // monstro num Cortex-A35). Padrao: 80 em GLES, 0 (refaz a cada redesenho) nos outros.
     bool shadowNear(const ShadowCacheEntry &e, const ShadowBlocker &b, const float R[3]) const {
-        if (e.redraw != redrawId || e.index != b.index || e.nodes.size() != b.casters.size()) return false;
+        static const double s_every = [] { const char *v = std::getenv("WOTM_SHADOWMS"); return (v && *v ? std::atof(v) : WOTM_GLES ? 80.0 : 0.0) / 1000.0; }();
+        if (e.index != b.index || e.nodes.size() != b.casters.size()) return false;
+        if (s_every > 0.0 && GetTime() - e.at < s_every && std::fabs(e.extent - b.extent) <= 0.02f * b.extent && std::fabs(e.R[0] - R[0]) < 1e-3f &&
+            std::fabs(e.R[1] - R[1]) < 1e-3f && std::fabs(e.R[2] - R[2]) < 1e-3f)
+            return true;
+        if (e.redraw != redrawId) return false;
         if (std::fabs(e.extent - b.extent) > 0.02f * b.extent) return false;
         for (int c = 0; c < 3; ++c)
             if (std::fabs(e.origin[c] - b.origin[c]) > kShadowTol || std::fabs(e.R[c] - R[c]) > 1e-3f) return false;
@@ -2025,6 +2039,7 @@ public:
                 if (!e || c.used < e->used) e = &c;
         e->key = cacheable ? key : 0;
         e->used = shadowTick_;
+        e->at = GetTime();
         e->redraw = cacheable ? redrawId : ~0ull;
         e->index = b.index;
         e->extent = b.extent;
@@ -3310,8 +3325,44 @@ public:
         //  - modo (+8, +16): os dois passes de GsBlendFactors::doubled (alfa As / 2; saida branca).
         if (!alphaShaderTried_) {
             alphaShaderTried_ = true;
+#if WOTM_GLES
+            // GPU de aparelho: a mesma conta em precisao media, uma leitura de textura, sem as etapas inteiras do GS (gsTrunc) nem os
+            // diagnosticos da neblina; as constantes do modo GS (255/128 e (255/128)^2) entram na cor do vertice
             static const char *vs =
-                "#version 330\n"
+                WOTM_GLSL_HEAD
+                "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
+                "uniform mat4 mvp; uniform vec3 fogEye; uniform vec4 fogRow3; uniform vec3 fogParams;\n"
+                "out vec2 fragTexCoord; out mediump vec4 fragColor; out mediump float fragFog; flat out mediump vec2 fragKind;\n"
+                "void main() {\n"
+                "  float burn = 0.0; int fl = 0;\n"
+                "  if (vertexNormal.y > 1e-6) { burn = vertexNormal.x / vertexNormal.y; fl = int(vertexNormal.z / vertexNormal.y + 0.5); }\n"
+                "  fragTexCoord = vertexTexCoord;\n"
+                "  fragColor = (fl & 2) != 0 ? vertexColor * vec4(vec3(1.9921875), 3.96881104) : vertexColor;\n"
+                "  fragKind = vec2(float(fl >> 3), float((fl >> 2) & 1));\n"
+                "  float w = dot(fogRow3.xyz, vertexPosition - fogEye) + fogRow3.w;\n"
+                "  fragFog = (fl & 1) != 0 && w > 0.001 ? clamp(burn + fogParams.x + fogParams.z / w, 0.0, fogParams.y) / 255.0 : 1.0;\n"
+                "  gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
+                "}\n";
+            static const char *fs =
+                WOTM_GLSL_HEAD
+                "precision mediump float;\n"
+                "in highp vec2 fragTexCoord; in vec4 fragColor; in float fragFog; flat in vec2 fragKind;\n"
+                "uniform sampler2D texture0; uniform vec3 fogColor; uniform float alphaRef; out vec4 finalColor;\n"
+                "void main() {\n"
+                "  vec4 t = texture(texture0, fragTexCoord) * fragColor;\n"
+                "  float as = min(t.a, 1.9921875);\n"
+                "  if (as * 128.0 <= alphaRef) discard;\n"
+                "  vec3 c = mix(fogColor, min(t.rgb, vec3(1.0)), fragFog);\n"
+                "  float mode = fragKind.x;\n"
+                "  if (mode < 0.5) { finalColor = fragKind.y > 0.5 ? vec4(c * as, 1.0) : vec4(c, min(as, 1.0)); return; }\n"
+                "  if (mode > 1.5 && mode < 2.5) { finalColor = vec4(1.0); return; }\n"
+                "  if (mode > 4.5) { finalColor = as > 1.0 ? vec4(vec3(as - 1.0), 1.0) : vec4(0.0); return; }\n"
+                "  if (mode > 3.5 && as <= 1.0) discard;\n"
+                "  finalColor = fragKind.y > 0.5 ? vec4(c * as, 1.0) : mode > 3.5 ? vec4(c, 1.0 - 1.0 / as)\n"
+                "             : mode > 2.5 ? vec4(c, as > 1.0 ? 0.0 : as) : vec4(c, as * 0.5); }\n";
+#else
+            static const char *vs =
+                WOTM_GLSL_HEAD
                 "in vec3 vertexPosition; in vec2 vertexTexCoord; in vec3 vertexNormal; in vec4 vertexColor;\n"
                 "uniform mat4 mvp; uniform vec3 fogEye; uniform vec4 fogRow3; uniform vec3 fogParams;\n"
                 "out vec2 fragTexCoord; out vec4 fragColor; out float fragFog; out float fragGsA; out float fragPm; out float fragMode; out float fragFge;\n"
@@ -3331,7 +3382,7 @@ public:
                 "  gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
                 "}\n";
             static const char *fs =
-                "#version 330\n"
+                WOTM_GLSL_HEAD
                 "in vec2 fragTexCoord; in vec4 fragColor; in float fragFog; in float fragGsA; in float fragPm; in float fragMode; in float fragFge;\n"
                 "uniform sampler2D texture0; uniform vec4 colDiffuse; uniform vec3 fogColor; uniform float fogSplit; uniform float alphaRef; uniform float gsTrunc; out vec4 finalColor;\n"
                 "void main() { vec4 t = texture(texture0, fragTexCoord) * fragColor * colDiffuse;\n"
@@ -3366,6 +3417,7 @@ public:
                 // As > 1 na mistura comum: 1o passe sem efeito (alfa 0); 2o passe Cs - Cd (1 - 1/As)
                 "  finalColor = fragPm > 0.5 ? vec4(c * as, 1.0) : fragMode > 3.5 ? vec4(c, 1.0 - 1.0 / as)\n"
                 "             : fragMode > 2.5 ? vec4(c, as > 1.0 ? 0.0 : as) : vec4(c, fragMode > 0.5 ? as * 0.5 : t.a); }\n";
+#endif
             alphaShader_ = LoadShaderFromMemory(vs, fs);
             fogLoc_[0] = GetShaderLocation(alphaShader_, "fogEye");
             fogLoc_[1] = GetShaderLocation(alphaShader_, "fogRow3");
@@ -3669,7 +3721,8 @@ public:
         // anterior, o mesmo ceu, e Cs As - Cd (As - 1) converge para Cs, o mesmo que As limitado a 1). No nativo o destino e a limpeza
         // preta, e os passes deixavam o domo As vezes mais claro (x1,027 no corpus).
         static const bool idcOpaqueOver = std::getenv("WOTM_IDCOLOR") != nullptr;
-        static const bool noOver = std::getenv("WOTM_NOOVER") != nullptr;   // diagnostico: As limitado a 1 na mistura comum (como antes)
+        // WOTM_NOOVER=1: As limitado a 1 na mistura comum, um passe so (padrao em GLES: os passes extras eram ~2/3 dos desenhos); =0 liga
+        static const bool noOver = [] { const char *e = std::getenv("WOTM_NOOVER"); return e ? std::atoi(e) != 0 || !*e : WOTM_GLES != 0; }();
         const bool skyList = &list == &sky;
         auto over = [&](const DrawItem &it, const MeshData *m, uint32_t sl) {
             if (wire || noOver || skyList || idcOpaqueOver || !m || !m->abe || !gsBlendCommon(it.blend)) return false;
@@ -3787,19 +3840,21 @@ public:
             if (b == curBlend) return;
             curBlend = b;
             curPremul = gsBlendPremul(b);
-            glState([b] { gsBlend(b); });
+            if (stream) vs_.stateBlend(b, [b] { gsBlend(b); }); else gsBlend(b);
         };
         int16_t curRef = kGsAlphaRef;   // DrawItem::aref no uniform do shader (idem)
         auto setRef = [&](int16_t r) {
             if (r == curRef) return;
             curRef = r;
-            glState([this, r] { setAlphaRef(r); });
+            if (stream && alphaRefLoc_ >= 0) vs_.stateAlphaRef(r, alphaShader_.id, alphaRefLoc_, [this, r] { setAlphaRef(r); });
+            else glState([this, r] { setAlphaRef(r); });
         };
         int curZm = -1;   // mascara de Z posta aqui (-1: a do chamador)
         auto setZm = [&](bool on) {
             if (int(on) == curZm) return;
             curZm = int(on);
-            glState([on] { if (on) rlEnableDepthMask(); else rlDisableDepthMask(); });
+            auto now = [on] { if (on) rlEnableDepthMask(); else rlDisableDepthMask(); };
+            if (stream) vs_.stateDepthMask(on, now); else now();
         };
         auto vColor = [&](uint8_t r, uint8_t g, uint8_t b, uint8_t a) { if (stream) vs_.color(r, g, b, a); else rlColor4ub(r, g, b, a); };
         auto vTex = [&](float u, float v) { if (stream) vs_.texcoord(u, v); else rlTexCoord2f(u, v); };
@@ -3870,6 +3925,9 @@ public:
                 }
                 if (clampedId) {
                     const unsigned t = clampedId;
+#if WOTM_GLES
+                    if (stream) vs_.stateClamp(false); else
+#endif
                     glState([t] { rlTextureParameters(t, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_REPEAT); rlTextureParameters(t, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_REPEAT); });
                     clampedId = 0;
                 }
@@ -3890,6 +3948,9 @@ public:
                 curClamp = envClamp;
                 const unsigned id = wire ? 0 : textureId(ram, it, texRemap(slot));
                 if (envClamp && id && id != screenId_) {
+#if WOTM_GLES
+                    if (stream) vs_.stateClamp(true); else
+#endif
                     glState([id] { rlTextureParameters(id, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_CLAMP); rlTextureParameters(id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP); });
                     clampedId = id;
                 }
@@ -4048,6 +4109,9 @@ public:
             if (stream) flushStream();
             else { rlEnd(); rlDrawRenderBatchActive(); }
         }
+#if WOTM_GLES
+        if (clampedId && stream) { glBindSampler(0, 0); clampedId = 0; }
+#endif
         if (clampedId) { rlTextureParameters(clampedId, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_REPEAT); rlTextureParameters(clampedId, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_REPEAT); }
         rlNormal3f(0.f, 0.f, 0.f);   // o que vier depois (sombras, particulas) sai sem neblina
         setBlend(kGsAlphaNormal);
@@ -4110,7 +4174,7 @@ public:
             // <= 1; o shader dobra o RGB (a cor do vertice entra como r/255, ou seja r/0x80 = 2 * r/255).
             textShaderTried_ = true;
             static const char *fs =
-                "#version 330\n"
+                WOTM_GLSL_HEAD
                 "in vec2 fragTexCoord; in vec4 fragColor;\n"
                 "uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 finalColor;\n"
                 "void main() { vec4 t = texture(texture0, fragTexCoord) * fragColor * colDiffuse; finalColor = vec4(min(t.rgb * 2.0, 1.0), t.a); }\n";

@@ -56,6 +56,7 @@
 
 #include "raylib.h"
 #include "rlgl.h"
+#include "wotm_gles.hpp"
 
 // GL 1.1 (opengl32), so para ler a profundidade no teste de oclusao do lens flare; o raylib nao expoe leitura de profundidade
 #ifdef _WIN32
@@ -78,6 +79,18 @@ inline void (*g_beforeDepthRead)() = nullptr;
 // contexto GL compartilhado (janela GLFW escondida), espera a cerca na GPU, le a copia num PBO, espera a leitura e entrega o resultado;
 // as esperas sao dela. O teste usa a copia pronta mais nova (1 ou 2 redesenhos atras), enquanto tiver no maximo kMaxAge pedidos de
 // idade. Sem as funcoes do GL 3.2 ou sem o contexto auxiliar, ok() fica false e o flare volta a leitura direta.
+#if WOTM_GLES
+inline bool (*g_depthReadIsMsaa)() = nullptr;
+class AsyncDepth {
+public:
+    bool ok() { return false; }
+    void fetch(unsigned long) {}
+    void issue(int, int, unsigned, unsigned long) {}
+    std::vector<float> cpu;
+    int cw = 0, ch = 0;
+    bool valid = false;
+};
+#else
 extern "C" {
 extern void *(*glad_glFenceSync)(unsigned, unsigned);
 extern unsigned (*glad_glClientWaitSync)(void *, unsigned, unsigned long long);
@@ -306,6 +319,7 @@ private:
     int resW_ = 0, resH_ = 0;
     unsigned long resSerial_ = 0;
 };
+#endif
 
 // Normal do vertice para o shader do Scene::draw: (fogBurnThru, 1, FGE + 2 * GS). O rlNormal3f normaliza; o shader le as razoes
 // por y. FGE = neblina; GS = alfa cru do GS na textura e no vertice (As = At * Av / 16384). rlNormal3f(0, 0, 0) desliga os dois.
@@ -407,6 +421,7 @@ inline unsigned gsWhiteTexture() {
 // do rlMatrixMultiply), colDiffuse 1 e texture0 na unidade 0, os atributos nas posicoes do lote do rlgl, um glDrawArrays por comando
 // (modo e textura). O estado do GL (mistura, mascara de Z, uniform do teste de alfa, CLAMP) vale no momento da descarga, como no rlgl:
 // quem usa descarrega antes de muda-lo. Sem as funcoes do GL 3 (glad), ok() e false e o chamador volta ao rlgl.
+#if !WOTM_GLES   // em GLES: wotm_gles.hpp
 extern "C" {
 extern void (*glad_glGenVertexArrays)(int, unsigned *);
 extern void (*glad_glBindVertexArray)(unsigned);
@@ -422,11 +437,14 @@ extern void (*glad_glUniform1i)(int, int);
 extern void (*glad_glActiveTexture)(unsigned);
 extern void (*glad_glBindTexture)(unsigned, unsigned);
 extern void (*glad_glDrawArrays)(unsigned, int, int);
+extern void (*glad_glBlendFunc)(unsigned, unsigned);
+extern void (*glad_glBlendEquation)(unsigned);
 extern void (*glad_glBufferSubData)(unsigned, ptrdiff_t, ptrdiff_t, const void *);
 }
+#endif
 // Threads auxiliares do desenho: parallelFor(n, fn) chama fn(i) para i em [0, n) dividido entre elas e quem chama, e volta quando todas
 // terminaram. fn so pode ler o que ninguem escreve durante a chamada (nada de GL nem dos caches da Scene). Quantas: WOTM_DRAWTHREADS
-// (0 = nenhuma, tudo em quem chama; o padrao: as threads auxiliares baixam o clock do nucleo do EE e ele perde mais do que a janela ganha).
+// (0 = nenhuma, tudo em quem chama; padrao 0, menos em GLES, que usa 2: as threads auxiliares baixam o clock do nucleo do EE e ele perde mais do que a janela ganha).
 class JobPool {
 public:
     static JobPool &get() { static JobPool *p = new JobPool; return *p; }   // nunca destruido: as threads morrem com o processo
@@ -466,7 +484,7 @@ private:
     JobPool() {
         int k;
         if (const char *e = std::getenv("WOTM_DRAWTHREADS")) k = std::atoi(e);
-        else k = 0;
+        else k = WOTM_GLES ? 2 : 0;
         for (int i = 0; i < k; ++i) { th_.emplace_back([this] { loop(); }); th_.back().detach(); }
         if (k > 0) std::fprintf(stderr, "[native] desenho: %d threads auxiliares (WOTM_DRAWTHREADS)\n", k);
     }
@@ -539,6 +557,15 @@ public:
         ops_.emplace_back(std::forward<F>(fn));
         cmds_.push_back({Cmd::State, 0, 0, int(v_.size()), 0, -1, 0, nullptr, int(ops_.size()) - 1, -1});
     }
+    // Os tres estados que mudam quase a cada item (mistura do GS, referencia do teste de alfa, mascara de Z) vao com o valor: a descarga
+    // so os aplica quando um desenho precisa e o valor mudou, sem desligar o programa e o VAO. fn faz a mesma mudanca agora (fila vazia).
+    template <class F> void stateBlend(uint8_t alpha, F &&fn) { lite(Cmd::Blend, alpha, fn); }
+    template <class F> void stateDepthMask(bool on, F &&fn) { lite(Cmd::DepthMask, on ? 1 : 0, fn); }
+    template <class F> void stateAlphaRef(int ref, unsigned shader, int loc, F &&fn) { refShader_ = shader; refLoc_ = loc; lite(Cmd::AlphaRef, ref, fn); }
+#if WOTM_GLES
+    // Textura do mapa de ambiente em CLAMP: um sampler por cima dela (mudar o parametro da textura entre desenhos e caro no Mali)
+    void stateClamp(bool on) { lite(Cmd::Clamp, on ? 1 : 0, [this, on] { bindClamp(on); }); }
+#endif
     // Pedaco adiado: os vertices deste ponto do desenho aberto saem depois, no buffer deferBuf(j) (preenchido por quem pediu, em
     // qualquer thread, antes da descarga); a descarga os poe neste lugar, na ordem. Devolve j.
     int defer() {
@@ -571,7 +598,20 @@ public:
     void arenaUpload(long off, const V *data, size_t n) {
         if (!n) return;
         glad_glBindBuffer(kArrayBuffer, arenaVbo_);
+#if WOTM_GLES
+        // O Mali duplica o buffer inteiro (36 MB) a cada glBufferSubData com a GPU ainda lendo o anterior. A arena so acrescenta (a faixa
+        // de arenaAlloc nunca foi desenhada e o arenaReset troca o buffer), entao a faixa e gravada direto, sem sincronizar.
+        constexpr unsigned kWrite = 2, kInvalidateRange = 4, kUnsynchronized = 0x20;   // GL_MAP_*_BIT
+        const ptrdiff_t at = ptrdiff_t(size_t(off) * sizeof(V)), bytes = ptrdiff_t(n * sizeof(V));
+        if (void *p = glMapBufferRange(kArrayBuffer, at, bytes, kWrite | kInvalidateRange | kUnsynchronized)) {
+            std::memcpy(p, data, size_t(bytes));
+            glUnmapBuffer(kArrayBuffer);
+        } else {
+            glad_glBufferSubData(kArrayBuffer, at, bytes, data);
+        }
+#else
         glad_glBufferSubData(kArrayBuffer, ptrdiff_t(size_t(off) * sizeof(V)), ptrdiff_t(n * sizeof(V)), data);
+#endif
         glad_glBindBuffer(kArrayBuffer, 0);
         arenaUpBytes += double(n * sizeof(V));
     }
@@ -642,7 +682,12 @@ public:
             nDefer_ = 0;
         }
         if ((!upN && !nRes_) || !ok_) {   // sem vertices: so as mudancas de estado (na ordem)
-            for (const Cmd &c : cmds_) if (c.kind == Cmd::State) ops_[size_t(c.op)]();
+            Lite l;
+            for (const Cmd &c : cmds_) {
+                if (c.kind == Cmd::State) { l.sync(*this); ops_[size_t(c.op)](); l = Lite{}; }
+                else l.want(c);
+            }
+            l.sync(*this);
             v_.clear(); cmds_.clear(); ops_.clear(); mvps_.clear();
             nRes_ = 0;
             return;
@@ -665,12 +710,17 @@ public:
         unsigned prog = 0, vao = 0;
         int mvp = -1;
         bool cullOn = false;   // o drawList desliga o GL_CULL_FACE; so as faixas da arena com cull o ligam
+        unsigned tex = 0;
+        Lite lite;
         for (const Cmd &c : cmds_) {
             if (c.kind == Cmd::State) {
+                lite.sync(*this);
                 ops_[size_t(c.op)]();
                 bound = false;
+                lite = Lite{};
                 continue;
             }
+            if (c.kind != Cmd::Draw) { lite.want(c); continue; }
             if (!c.count) continue;
             const unsigned p = c.shader ? c.shader : rlGetShaderIdDefault();
             const int *locs = c.locs ? c.locs : rlGetShaderLocsDefault();
@@ -684,7 +734,9 @@ public:
                 vao = 0;
                 glad_glActiveTexture(kTexture0);
                 bound = true;
+                tex = 0;
             }
+            lite.apply(*this, p);
             const unsigned wantVao = c.res ? arenaVao_ : vao_;
             if (vao != wantVao) { glad_glBindVertexArray(wantVao); vao = wantVao; }
             if (bool(c.cull) != cullOn) { cullOn = c.cull != 0; if (cullOn) rlEnableBackfaceCulling(); else rlDisableBackfaceCulling(); }
@@ -692,7 +744,7 @@ public:
                 glad_glUniformMatrix4fv(locs[RL_SHADER_LOC_MATRIX_MVP], 1, 0, mvps_[size_t(c.mvp)].m);
                 mvp = c.mvp;
             }
-            glad_glBindTexture(kTexture2D, c.tex);
+            if (c.tex != tex || !tex) { glad_glBindTexture(kTexture2D, c.tex); tex = c.tex; }
             glad_glDrawArrays(unsigned(c.mode), c.first, c.count);
             ++draws_;
         }
@@ -700,6 +752,7 @@ public:
         glad_glBindTexture(kTexture2D, 0);
         glad_glBindVertexArray(0);
         glad_glUseProgram(0);
+        lite.sync(*this);
         nRes_ = 0;
         const auto t2 = std::chrono::steady_clock::now();
         upMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -713,16 +766,87 @@ public:
 
 private:
     struct Cmd {
-        enum Kind { Draw, State } kind;
+        enum Kind { Draw, State, Blend, DepthMask, AlphaRef, Clamp } kind;
         int mode; unsigned tex; int first, count;
         int mvp;              // indice em mvps_
         unsigned shader; const int *locs;
-        int op;               // indice em ops_ (State)
+        int op;               // indice em ops_ (State) ou o valor (Blend, DepthMask, AlphaRef)
         int job;              // pedaco adiado (defer): indice em bufs_, -1 = vertices em v_
         uint8_t res = 0;      // faixa da arena residente (first na arena)
         uint8_t cull = 0;     // com GL_CULL_FACE (faixa da arena de secao com culling)
     };
     struct Mvp { float m[16]; };
+    template <class F> void lite(typename Cmd::Kind kind, int value, F &&fn) {
+        if (empty()) { fn(); return; }
+        cmds_.push_back({kind, 0, 0, int(v_.size()), 0, -1, 0, nullptr, value, -1});
+    }
+    // Valores pedidos e aplicados dos estados leves durante uma descarga (-1 ou kNone = nenhum)
+    struct Lite {
+        static constexpr int kNone = -1000;   // a referencia do teste de alfa pode ser -1 (sem teste)
+        int blend = -1, mask = -1, ref = kNone, blendOn = -1, maskOn = -1, refOn = kNone, clamp = -1, clampOn = -1;
+        bool direct = false;   // a mistura foi ao GL sem passar pelo rlgl: o sync a repete nele
+        void want(const Cmd &c) {
+            if (c.kind == Cmd::Blend) blend = c.op;
+            else if (c.kind == Cmd::DepthMask) mask = c.op;
+            else if (c.kind == Cmd::AlphaRef) ref = c.op;
+            else if (c.kind == Cmd::Clamp) clamp = c.op;
+        }
+        void wrap(VtxStream &s) {
+            (void)s;
+#if WOTM_GLES
+            if (clamp >= 0 && clamp != clampOn) { s.bindClamp(clamp != 0); clampOn = clamp; }
+#endif
+        }
+        void depthMask() {
+            if (mask < 0 || mask == maskOn) return;
+            if (mask) rlEnableDepthMask(); else rlDisableDepthMask();
+            maskOn = mask;
+        }
+        void apply(VtxStream &s, unsigned prog) {   // antes de um desenho, com `prog` ligado
+            depthMask();
+            wrap(s);
+            if (blend >= 0 && blend != blendOn) {
+                // direto no GL: o rlSetBlendMode descarrega o lote do rlgl e desliga o programa e o VAO desta descarga
+                const GsBlendFactors f = gsBlendFactors(uint8_t(blend));
+                glad_glBlendFunc(unsigned(f.premul && g_premulShader ? RL_ONE : f.src), unsigned(f.dst));
+                glad_glBlendEquation(unsigned(f.eq));
+                direct = true;
+                blendOn = blend;
+            }
+            if (ref != kNone && ref != refOn && prog == s.refShader_) {
+                const float f = float(ref);
+                rlSetUniform(s.refLoc_, &f, RL_SHADER_UNIFORM_FLOAT, 1);
+                refOn = ref;
+            }
+        }
+        void sync(VtxStream &s) {   // fim da descarga ou antes de uma mudanca comum: tudo no lugar, e o rlgl sabendo da mistura
+            depthMask();
+            wrap(s);
+            if (blend >= 0 && (blend != blendOn || direct)) { gsBlend(uint8_t(blend)); blendOn = blend; direct = false; }
+            if (ref != kNone && ref != refOn && s.refLoc_ >= 0) {
+                const float f = float(ref);
+                rlEnableShader(s.refShader_);
+                rlSetUniform(s.refLoc_, &f, RL_SHADER_UNIFORM_FLOAT, 1);
+                rlDisableShader();
+                refOn = ref;
+            }
+        }
+    };
+#if WOTM_GLES
+    unsigned clampSampler_ = 0;
+    void bindClamp(bool on) {
+        if (on && !clampSampler_) {
+            glGenSamplers(1, &clampSampler_);
+            glSamplerParameteri(clampSampler_, 0x2801 /* GL_TEXTURE_MIN_FILTER */, 0x2601 /* GL_LINEAR */);
+            glSamplerParameteri(clampSampler_, 0x2800 /* GL_TEXTURE_MAG_FILTER */, 0x2601);
+            glSamplerParameteri(clampSampler_, 0x2802 /* GL_TEXTURE_WRAP_S */, 0x812F /* GL_CLAMP_TO_EDGE */);
+            glSamplerParameteri(clampSampler_, 0x2803 /* GL_TEXTURE_WRAP_T */, 0x812F);
+        }
+        glBindSampler(0, on ? clampSampler_ : 0);
+    }
+#endif
+    unsigned refShader_ = 0;
+    int refLoc_ = -1;
     void reopen() {
         for (size_t i = cmds_.size(); i-- > 0;)
             if (cmds_[i].kind == Cmd::Draw) {
@@ -792,12 +916,14 @@ private:
 };
 
 // Tempo de GPU do redesenho (WOTM_DRAWSTATS): consulta GL_TIME_ELAPSED em volta dele, lida 3 redesenhos depois (ja pronta)
+#if !WOTM_GLES   // em GLES: wotm_gles.hpp
 extern "C" {
 extern void (*glad_glGenQueries)(int, unsigned *);
 extern void (*glad_glBeginQuery)(unsigned, unsigned);
 extern void (*glad_glEndQuery)(unsigned);
 extern void (*glad_glGetQueryObjectui64v)(unsigned, unsigned, unsigned long long *);
 }
+#endif
 struct GpuTimer {
     static GpuTimer &get() { static GpuTimer g; return g; }
     double ms = 0.0;   // soma desde o ultimo zerar
@@ -1563,6 +1689,7 @@ public:
         // tela dividida: profundidade do redesenho anterior, sem esperar a GPU (AsyncDepth); senao a leitura direta
         const AsyncDepth *ad = depthAsync && depthAsync->valid && depthAsync->cw == fbw && depthAsync->ch == fbh ? depthAsync : nullptr;
         auto gsZ = [&](int gx, int gy) -> uint32_t {
+            if (WOTM_GLES) return 0u;   // sem leitura de profundidade: toda luz conta como visivel
             const int px = std::clamp(int(x0 + (float(gx) + 0.5f) * sx), 0, fbw - 1), py = std::clamp(int((float(gy) + 0.5f) * sy), 0, fbh - 1);
             float d = 1.f;
             if (ad)
@@ -1619,6 +1746,7 @@ public:
         std::vector<FlareQuad> quads;
         float big = 0.f;   // maior meio-lado do sprite 0 (diagnostico WOTM_FLARESHOT)
         flareSprites(f, vis, [&](const FlareQuad &q) {
+            if (WOTM_GLES && q.k != 0) return;   // so o sprite da luz, sem os reflexos da lente
             quads.push_back(q);
             if (q.k == 0) big = std::max(big, std::fabs(q.xa - q.xb) * 0.5f);
         });

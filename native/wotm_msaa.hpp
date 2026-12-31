@@ -11,7 +11,25 @@
 
 #include "raylib.h"
 #include "rlgl.h"
+#include "wotm_gles.hpp"
 
+#if WOTM_GLES
+namespace wotm::msaa
+{
+inline int maxSamples() { return 0; }
+struct Target   // nunca ligado: o quadro sai direto na textura dele
+{
+    bool on() const { return false; }
+    void release() {}
+    bool ensure(int, int, int, const char * = "quadro") { return false; }
+    RenderTexture2D render() const { return {}; }
+    void resolve(unsigned) const {}
+    void readDepth() const {}
+};
+inline const Target *g_current = nullptr;
+inline void readDepthIfMsaa() {}
+} // namespace wotm::msaa
+#else
 extern "C" {
 extern void (*glad_glGenFramebuffers)(int, unsigned *);
 extern void (*glad_glDeleteFramebuffers)(int, const unsigned *);
@@ -147,3 +165,4 @@ inline void readDepthIfMsaa()
     if (g_current) g_current->readDepth();
 }
 } // namespace wotm::msaa
+#endif
