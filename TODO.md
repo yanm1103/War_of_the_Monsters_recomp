@@ -54,10 +54,9 @@ As correntes de golpes dos mods STE (Godzilla 90s e 2000, Mechagodzilla 3, King 
 
 ## Fora da ordem (até o dono escolher)
 - **4 jogadores sempre a 60:** o trabalho do EE com 4 vistas é ~12 a 14 ms por quadro, com picos de ~18 ms, e uma sequência de quadros lentos cai para 30. O custo é espalhado: nenhuma alavanca isolada passa de ~0,5 ms por quadro. Medições, o que já foi tentado e como comparar em `docs/investigacoes/2026-12-31/quatro_jogadores_60fps.md`; a pista que sobra é pular as flags mortas nos microprogramas do VU0 (`tools/vu0native.py`).
-- **Discord (Rich Presence):** integrar o jogo com o app do Discord. Aplicação já criada, id `1577151856826654843` (https://discord.com/developers/applications/1577151856826654843/information).
 - **RetroAchievements, registro no servidor:** pedir ao RAdmin o registro do User-Agent `WotMRecompiled/<versão> (Windows)` (o dono manda), que tira o aviso "Unknown Emulator" do log. Contexto: `docs/guides/NATIVE.md`, "RetroAchievements".
 - **Cauda que balança no rigged:** uma cauda do modelo sem osso correspondente no tipo base (o Oozaru sobre o Congar) vai rígida na bacia. Opção de balanço derivado do movimento do quadril no `tools/retarget.py` (a cadeia `tail` que o `automap.shape_roles` já acha).
-- **Linux, o que falta conferir:** controle físico (só um controle sintético foi testado), Wayland/XWayland e gerenciadores de janela além do i3, a campanha inteira (o AppImage já sai nos releases como preview; `docs/LINUX_MAINTENANCE.md`, diário em `docs/investigacoes/2026-11-04/port_linux.md`).
+- **Linux, o que falta conferir:** compilar com o Discord Rich Presence (`native/wotm_discord.hpp`) e ver o cartão no perfil, controle físico (só um controle sintético foi testado), Wayland/XWayland e gerenciadores de janela além do i3, a campanha inteira (o AppImage já sai nos releases como preview; `docs/LINUX_MAINTENANCE.md`, diário em `docs/investigacoes/2026-11-04/port_linux.md`).
 
 ## Descartado
 - **RetroAchievements, lista de conquistas no painel e versão Linux:** o dono decidiu não fazer.
