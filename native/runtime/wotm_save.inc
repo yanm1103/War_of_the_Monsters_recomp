@@ -1479,7 +1479,9 @@ namespace wotm_save
 
     void install(PS2Runtime &runtime)
     {
-        if (const char *n = std::getenv("WOTM_NET"); n && *n)
+        // o passo fixo (WOTM_FIXEDSTEP) sem rede tambem: o sceMcGetDir punha na RAM a data da pasta mc0/ deste PC
+        const auto set = [](const char *v) { const char *n = std::getenv(v); return n && *n; };
+        if (set("WOTM_NET") || set("WOTM_FIXEDSTEP"))
         {   // as sequencas do cartao terminam sem ler nem gravar nada (sem stdInit/stdExit: os binarios do cartao ficam de fora tambem)
             g_netplay = true;
             registerSeqs(runtime, std::make_index_sequence<std::size(kSeqHooks)>{});
