@@ -8,7 +8,7 @@
 //     do host. Sem ela o dt depende de quanto o quadro demorou nesta maquina.
 //   WOTM_STATEHASH=<arquivo>: por quadro grava {indice, g_frame, hash total, 256 hashes de blocos de 128 KB} dos 32 MB que o jogo ve
 //     (tools/statediff.py compara duas execucoes e diz o primeiro quadro e os blocos que diferem).
-//   WOTM_STATEDUMP=<indice>: grava a RAM do jogo (32 MB) desse quadro em state_<indice>.bin na pasta atual (o discroot).
+//   WOTM_STATEDUMP=<indice>[,<arquivo>]: grava a RAM do jogo (32 MB) desse quadro (sem arquivo: state_<indice>.bin na pasta atual).
 namespace wotm_sync
 {
     constexpr uint32_t kGuestRam = 32u * 1024u * 1024u, kBlocks = 256u, kBlockSize = kGuestRam / kBlocks;
@@ -161,6 +161,7 @@ namespace wotm_sync
     }
     FILE *g_hashFile = nullptr;
     long g_dumpAt = -1;
+    std::string g_dumpPath;
 
     void loadInputPlay(const char *path)
     {
@@ -221,7 +222,11 @@ namespace wotm_sync
         if (const char *e = std::getenv("WOTM_STATEHASH"); e && *e)
             g_hashFile = std::fopen(e, "wb");
         if (const char *e = std::getenv("WOTM_STATEDUMP"); e && *e)
+        {
             g_dumpAt = std::atol(e);
+            if (const char *comma = std::strchr(e, ','))
+                g_dumpPath = comma + 1;
+        }
         if (g_fixedStep || g_hashFile || g_dumpAt >= 0)
             std::fprintf(stderr, "[sync] passo fixo %d field(s), hash %s, copia no quadro %ld\n", g_fixedStep, g_hashFile ? "ligado" : "desligado", g_dumpAt);
     }
@@ -276,9 +281,9 @@ namespace wotm_sync
             if ((index & 63u) == 0u)
                 std::fflush(g_hashFile);
         }
-        if (g_dumpAt >= 0 && index == static_cast<uint32_t>(g_dumpAt))
+        if (g_dumpAt >= 0 && g_levelLoaded && index == static_cast<uint32_t>(g_dumpAt))
         {
-            const std::string name = "state_" + std::to_string(index) + ".bin";
+            const std::string name = g_dumpPath.empty() ? "state_" + std::to_string(index) + ".bin" : g_dumpPath;
             if (FILE *f = std::fopen(name.c_str(), "wb"))
             {
                 std::fwrite(rdram, 1, kGuestRam, f);

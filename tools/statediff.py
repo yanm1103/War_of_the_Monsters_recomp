@@ -26,11 +26,11 @@ def read_hashes(path):
 
 def load_symbols():
     syms = []
-    pat = re.compile(r'^\s*\{0x([0-9A-Fa-f]+), 0x([0-9A-Fa-f]+), "([^"]+)"\}')
+    pat = re.compile(r'^constexpr uint32_t (\w+) = 0x([0-9A-Fa-f]+);\s*// size 0x([0-9A-Fa-f]+)')
     for line in (REPO / 'native' / 'wotm_syms.h').read_text(encoding='utf-8', errors='replace').splitlines():
         m = pat.match(line)
         if m:
-            syms.append((int(m.group(1), 16), int(m.group(2), 16), m.group(3)))
+            syms.append((int(m.group(2), 16), int(m.group(3), 16), m.group(1)))
     syms.sort()
     return syms
 

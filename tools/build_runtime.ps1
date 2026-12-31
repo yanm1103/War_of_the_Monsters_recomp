@@ -33,6 +33,26 @@ if ($Bat -eq 'build_dev_nm.bat') {
     }
 }
 (Get-Item "$Dir\PS2Recomp\ps2xRuntime\src\lib\ps2_runtime.cpp").LastWriteTime = Get-Date
+# O CMake grava o msvc_deps_prefix do rules.ninja na pagina de codigo do Windows, e o cl do build_dev.bat escreve em UTF-8. Sem bater, o
+# ninja nao registra header nenhum: mudanca em native/ so entra no .cpp tocado, e o resto do executavel fica com o header velho.
+# O prefixo certo vem do CMakeCXXCompiler.cmake; os objetos ja feitos sem dependencias sao refeitos tocando os .cpp que usam native/.
+$buildDir = Join-Path $Dir ([IO.Path]::GetFileNameWithoutExtension($Bat))
+$rules = Join-Path $buildDir 'CMakeFiles\rules.ninja'
+$cxx = Get-ChildItem (Join-Path $buildDir 'CMakeFiles\*\CMakeCXXCompiler.cmake') -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($cxx -and (Test-Path $rules)) {
+    $latin = [Text.Encoding]::GetEncoding(28591)   # byte a byte: os dois arquivos tem codificacoes diferentes
+    $m = [regex]::Match($latin.GetString([IO.File]::ReadAllBytes($cxx.FullName)), 'CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "([^"]+)"')
+    $text = $latin.GetString([IO.File]::ReadAllBytes($rules))
+    $line = [regex]::Match($text, '(?m)^msvc_deps_prefix = ([^\r\n]*)')
+    if ($m.Success -and $line.Success -and $line.Groups[1].Value -cne $m.Groups[1].Value) {
+        $g = $line.Groups[1]
+        [IO.File]::WriteAllBytes($rules, $latin.GetBytes($text.Substring(0, $g.Index) + $m.Groups[1].Value + $text.Substring($g.Index + $g.Length)))
+        Write-Host 'ninja: msvc_deps_prefix corrigido (os headers voltam a contar como dependencia)' -ForegroundColor Yellow
+        $src = @(Get-ChildItem "$Dir\PS2Recomp\ps2xRuntime\src" -Recurse -Filter *.cpp | Where-Object { Select-String -Path $_.FullName -Pattern '#include\s*["<](wotm|.*native/)' -Quiet })
+        $src += Get-ChildItem (Join-Path $PSScriptRoot '..\native') -Recurse -Filter *.cpp
+        $src | ForEach-Object { $_.LastWriteTime = Get-Date }
+    }
+}
 # microprogramas do VU0 em C++ (gerados do ELF; sem o .inc o runtime usa so o interpretador). Vao para <build>\wotm_gen, que o
 # CMake do runtime poe no caminho de include (e codigo do jogo: fora do repo e fora da arvore do PS2Recomp)
 $gen = Join-Path $PSScriptRoot 'vu0native.py'
